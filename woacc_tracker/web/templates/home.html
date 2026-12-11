@@ -3,18 +3,18 @@
 <section class="hero">
   <div><h1>{{ cfg.community_name }}</h1><p>{{ t('evo_results_dashboard') }}</p></div>
 </section>
-<div class="cards four">
-  <a class="card" href="{{ url_for('servers') }}"><div class="label">{{ t('detected_servers') }}</div><div class="value">{{ stats.servers or 0 }}</div></a>
-  <a class="card" href="{{ url_for('sessions_page') }}"><div class="label">{{ t('imported_sessions') }}</div><div class="value">{{ stats.sessions or 0 }}</div></a>
-  <div class="card"><div class="label">{{ t('last_session') }}</div><div class="value small">{{ stats.last_session or t('none') }}</div></div>
-  <div class="card"><div class="label">{{ t('tracks') }}</div><div class="value">{{ stats.tracks or 0 }}</div></div>
-</div>
+<ul class="home-summary">
+  <li><a href="{{ url_for('servers') }}">{{ t('detected_servers') }}: <strong>{{ stats.servers or 0 }}</strong></a></li>
+  <li><a href="{{ url_for('sessions_page') }}">{{ t('imported_sessions') }}: <strong>{{ stats.sessions or 0 }}</strong></a></li>
+  <li>{{ t('tracks') }}: <strong>{{ stats.tracks or 0 }}</strong></li>
+  <li>{{ t('last_session') }}: {% if stats.last_session %}<time datetime="{{ stats.last_session }}">{{ stats.last_session|replace('T', ' ') }}</time>{% else %}{{ t('none') }}{% endif %}</li>
+</ul>
 <section class="panel">
   <div class="section-head"><h2>{{ t('available_servers') }}</h2><a href="{{ url_for('servers') }}">{{ t('view_all') }}</a></div>
   <div class="server-grid">
     {% for s in servers %}
-    <a class="server-card" href="{{ url_for('server_detail', server_id=s.id) }}">
-      <h3>{{ s.server_name }}</h3><p class="track">{{ track_label(s) }}</p>
+    <a class="server-card" href="{% if s.id is not none %}{{ url_for('server_detail', server_id=s.id) }}{% elif s.live_leaderboard_enabled %}{{ url_for('live_leaderboard', source_index=s.source_index) }}{% else %}{{ url_for('servers') }}{% endif %}">
+      <h3>{{ s.server_name }}{% if s.is_online %} <span class="badge live">{{ t('online', 'Online') }}</span>{% endif %}</h3><p class="track">{{ track_label(s) }}</p>
       <div class="meta"><span>{{ s.sessions_count }} {{ t('sessions')|lower }}</span><span>{{ t('last_session') }}: {{ s.last_session_at or t('none') }}</span></div>
     </a>
     {% else %}<p class="empty">{{ t('no_servers') }}</p>{% endfor %}

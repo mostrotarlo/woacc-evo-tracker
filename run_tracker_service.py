@@ -109,6 +109,9 @@ def manage(action, path):
 
 
 def main():
+    if sys.argv[1:2] == ["--upgrade-profile"]:
+        from woacc_tracker.core.profile_upgrade import main as upgrade
+        raise SystemExit(upgrade(sys.argv[2:]))
     if len(sys.argv) == 1:
         servicemanager.Initialize()
         servicemanager.PrepareToHostSingle(TrackerService)

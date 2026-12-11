@@ -1,4 +1,4 @@
-WOACC TRACKER 15.1.2 - WINDOWS x64
+WOACC TRACKER 15.2.0 - WINDOWS x64
 ============================================================
 
 ITALIANO
@@ -13,8 +13,9 @@ ITALIANO
 7. Salvare, premere Avvia Tracker, poi Apri Web App.
 8. Consultare il manuale PDF nella cartella Manual prima di configurare
    rete, API, Discord o servizio Windows.
-Per aggiornare: fermare il motore/servizio e fare backup di configurazione
-e database. Non cancellare %APPDATA%\WOACC_Tracker.
+Per aggiornare: chiudere il vecchio Tracker e rimuovere il suo servizio.
+Prima del nuovo avvio, eseguire UPDATE_WOACC.cmd: salva il profilo condiviso
+o importa un vecchio profilo locale. Non cancellare %APPDATA%\WOACC_Tracker.
 
 ENGLISH
 1. Extract the ENTIRE ZIP into a permanent folder.
@@ -28,8 +29,9 @@ ENGLISH
 7. Save, Start Tracker, then Open Web App.
 8. Read the PDF in Manual before configuring networking, API, Discord
    or the Windows service.
-To upgrade: stop the engine/service and back up configuration/database.
-Do not delete %APPDATA%\WOACC_Tracker.
+To upgrade: close the old Tracker and remove its Windows service, if used.
+Before first launch, run UPDATE_WOACC.cmd to back up the shared profile or
+import a legacy local profile. Do not delete %APPDATA%\WOACC_Tracker.
 
 FRANCAIS
 1. Extraire TOUT le ZIP dans un dossier permanent.
@@ -43,8 +45,9 @@ FRANCAIS
 7. Enregistrer, demarrer le tracker, puis ouvrir l'application web.
 8. Lire le PDF du dossier Manual avant de configurer reseau, API,
    Discord ou service Windows.
-Mise a jour: arreter le moteur/service et sauvegarder configuration/base.
-Ne pas supprimer %APPDATA%\WOACC_Tracker.
+Mise a jour: fermer l'ancien Tracker et retirer son service Windows.
+Avant le premier demarrage, lancer UPDATE_WOACC.cmd pour sauvegarder le
+profil partage ou importer un ancien profil. Garder %APPDATA%\WOACC_Tracker.
 
 ESPANOL
 1. Extraer TODO el ZIP en una carpeta permanente.
@@ -57,9 +60,10 @@ ESPANOL
    El log se busca automaticamente; si falta se solicita su ruta.
 7. Guardar, iniciar el tracker y abrir la aplicacion web.
 8. Leer el PDF de Manual antes de configurar red, API, Discord o servicio.
-Actualizar: detener motor/servicio y guardar configuracion/base de datos.
-No borrar %APPDATA%\WOACC_Tracker.
+Actualizar: cerrar el Tracker anterior y quitar su servicio Windows.
+Antes del primer inicio, ejecutar UPDATE_WOACC.cmd para respaldar el perfil
+compartido o importar uno antiguo. No borrar %APPDATA%\WOACC_Tracker.
 
-Manual: Manual/WOACC_Tracker_15.1.2_Manual_IT_EN_FR_ES.pdf
+Manual: Manual/WOACC_Tracker_15.2.0_Manual_IT_EN_FR_ES.pdf
 Demo: https://woacc.zapto.org/tracker/
 Repository: https://github.com/mostrotarlo/woacc-evo-tracker

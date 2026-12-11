@@ -16,7 +16,9 @@
       <div class="live-card-row"><span>{{ t('track') }}</span><strong>{{ track_label(s) }}</strong></div>
       <div class="live-card-row"><span>{{ t('conditions') }}</span><strong>{{ conditions_label(s) or t('none') }}</strong></div>
       <div class="live-card-row"><span>{{ t('players_online', 'Player online') }}</span><strong>{{ s.players_online or 0 }}</strong></div>
+      {% if s.live_leaderboard_enabled %}
       <a class="live-link" href="{{ url_for('live_leaderboard', source_index=s.source_index) }}">{{ t('live_leaderboard', 'Leaderboard live') }}</a>
+      {% endif %}
     </div>
     {% endfor %}
   </div>

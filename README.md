@@ -1,4 +1,4 @@
-# WOACC EVO & ACC Tracker 15.1.2
+# WOACC EVO & ACC Tracker 15.2.0
 
 ![WOACC EVO & ACC Tracker](docs/assets/woacc-evo-acc-tracker-15.1.0.png)
 
@@ -68,7 +68,7 @@ Each index item includes `sim` (`evo` or `acc`). The existing `X-WOACC-API-Key` 
 - The existing Bridge API defaults to EVO sessions for current external consumers; the existing configuration, key and database are reused on upgrade.
 - Repeated scans skip result files whose size and modification time have not changed, avoiding repeated hashing of large ACC archives.
 
-For a safe upgrade, back up `%APPDATA%\WOACC_Tracker\config.json` and `woacc_tracker.db` before replacing the running application. Keep the old executable as a rollback copy.
+For a safe upgrade, stop the old Tracker (including its Windows service), extract the new ZIP separately, and run `UPDATE_WOACC.cmd` before starting the new Tracker. It backs up the shared profile or imports a selected legacy profile without overwriting existing data. The multilingual PDF describes custom paths and how to switch a Windows service to the new executable.
 
 ---
 

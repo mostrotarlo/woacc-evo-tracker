@@ -7,6 +7,7 @@ from time import monotonic
 
 from .acc_parser import ACC_CARS
 from .utils import json_file_encoding
+from .server_process import LIVE_STATE_SECONDS, server_process_status
 
 
 CONNECT = re.compile(r"New connection request: id (\d+) (.+?) (S\d+) on car model (\d+)")
@@ -15,6 +16,9 @@ DISCONNECT = re.compile(r"Removing dead connection (\d+)\b")
 LAP = re.compile(r"New laptime: (\d+) for carId (\d+) with lapstates:.*?\(raw (\d+)\)")
 SPLITS = re.compile(r"Lap\s+carId (\d+),.*?S1 (\d+):(\d+):(\d+).*?S2 (\d+):(\d+):(\d+).*?S3 (\d+):(\d+):(\d+)")
 SESSION = re.compile(r"Session changed:.*?->\s*(Practice|Qualifying|Race)\b", re.IGNORECASE)
+PLAYER_COUNT = re.compile(r"Alive (?:connections|cars):\s*(\d+)|Updated lobby with (\d+) drivers", re.IGNORECASE)
+EMPTY_CLIENTS = re.compile(r"\b0 client\(s\) online|Udp message count \(0 clients\)", re.IGNORECASE)
+TICK = re.compile(r"^(\d+):\s*")
 _CACHE = {}
 
 
@@ -52,6 +56,19 @@ def _split_ms(parts) -> int:
     return minutes * 60000 + seconds * 1000 + millis
 
 
+def _expire_state(status):
+    last = status.get("last_state_epoch")
+    age = datetime.now().timestamp() - last if last is not None else None
+    started = status.get("process_started_at")
+    fresh = bool(status["is_online"] and age is not None and 0 <= age <= LIVE_STATE_SECONDS
+                 and (not started or last >= started))
+    status["has_fresh_state"] = fresh
+    status["state_age_seconds"] = age
+    if not fresh:
+        status["players_online"] = 0
+    return status
+
+
 def read_acc_status(source: dict, include_details: bool = True) -> dict:
     path = Path(source.get("server_log_path") or "")
     status = {"source_name": source.get("name") or "", "server_name": source.get("name") or "",
@@ -59,15 +76,18 @@ def read_acc_status(source: dict, include_details: bool = True) -> dict:
               "last_log_at": "", "players_online": 0, "session_type": "", "track_name": "",
               "ambient_temperature_c": None, "track_temperature_c": None,
               "initial_global_wetness": None, "weather_type": ""}
+    runtime = server_process_status(dict(source, sim="acc"))
+    status.update(runtime)
+    status.update(has_fresh_state=False, last_state_epoch=None, state_age_seconds=None)
     if not path.is_file():
         return status
-    key = f"acc-status:{path}:{include_details}:{path.stat().st_size}:{path.stat().st_mtime_ns}"
+    stat = path.stat()
+    key = f"acc-status:{path}:{include_details}:{stat.st_size}:{stat.st_mtime_ns}:{runtime['process_id']}"
     cached = _cached(key)
     if cached is not None:
-        return cached
-    age = (datetime.now() - datetime.fromtimestamp(path.stat().st_mtime)).total_seconds()
-    status["is_online"] = 0 <= age <= 180
-    status["last_log_at"] = datetime.fromtimestamp(path.stat().st_mtime).isoformat(timespec="seconds")
+        cached.update(runtime)
+        return _expire_state(cached)
+    status["last_log_at"] = datetime.fromtimestamp(stat.st_mtime).isoformat(timespec="seconds")
     if include_details:
         server_dir = path.parent.parent
         event = _json(server_dir / "event.json")
@@ -83,21 +103,39 @@ def read_acc_status(source: dict, include_details: bool = True) -> dict:
             str(sessions[0].get("sessionType") if sessions else "").upper(), "")
     lines = _tail(path, 128 * 1024 if include_details else 64 * 1024)
     count = 0
+    last_tick = state_tick = None
+    has_state = False
     for line in lines:
+        tick = TICK.match(line)
+        if tick:
+            last_tick = int(tick.group(1))
+        relevant = bool(SESSION.search(line) or LAP.search(line) or SPLITS.search(line))
         match = SESSION.search(line)
         if match:
             status["session_type"] = "Qualify" if match.group(1).lower() == "qualifying" else match.group(1).title()
-        match = re.search(r"Alive connections:\s*(\d+)", line)
+        match = PLAYER_COUNT.search(line)
         if match:
-            count = int(match.group(1))
+            count = int(next(value for value in match.groups() if value is not None))
+            relevant = True
+        elif EMPTY_CLIENTS.search(line):
+            count = 0
+            relevant = True
         elif CONNECT.search(line):
             count += 1
+            relevant = True
         elif DISCONNECT.search(line):
             count = max(0, count - 1)
+            relevant = True
+        if relevant:
+            has_state = True
+            state_tick = int(tick.group(1)) if tick else None
     status["players_online"] = count
-    if not status["is_online"]:
-        status["players_online"] = 0
-    return _set_cache(key, status)
+    if has_state:
+        # ACC prefixes are elapsed milliseconds. Later warnings must not renew
+        # the last player-state event just because they change the file mtime.
+        delta = max(0, last_tick - state_tick) / 1000 if last_tick is not None and state_tick is not None else 0
+        status["last_state_epoch"] = stat.st_mtime - delta
+    return _set_cache(key, _expire_state(status))
 
 
 def read_acc_leaderboard(source: dict) -> dict:
@@ -105,11 +143,12 @@ def read_acc_leaderboard(source: dict) -> dict:
     result = {"status": status, "entries": [], "race_pending": status.get("session_type", "").lower() == "race",
               "is_provisional": True}
     path = Path(source.get("server_log_path") or "")
-    if not status["is_online"] or not path.is_file():
+    if not status["is_online"] or not status.get("has_fresh_state") or not status["players_online"] or not path.is_file():
         return result
     key = f"acc-leaderboard:{path}:{path.stat().st_size}:{path.stat().st_mtime_ns}"
     cached = _cached(key)
     if cached is not None:
+        cached["status"] = status
         return cached
     lines = _tail(path, 8 * 1024 * 1024)
     starts = [idx for idx, line in enumerate(lines) if SESSION.search(line)]
@@ -126,8 +165,13 @@ def read_acc_leaderboard(source: dict) -> dict:
             last_splits.clear()
             pending = None
             continue
-        if re.search(r"Alive connections:\s*0\b", line):
+        empty_count = PLAYER_COUNT.search(line)
+        if EMPTY_CLIENTS.search(line) or (empty_count and int(next(v for v in empty_count.groups() if v is not None)) == 0):
             connections.clear()
+            cars.clear()
+            laps_by_car.clear()
+            last_splits.clear()
+            pending = None
             continue
         match = CONNECT.search(line)
         if match:

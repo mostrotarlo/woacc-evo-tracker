@@ -314,7 +314,8 @@ class DualSimTest(unittest.TestCase):
             "New laptime: 101000 for carId 1001 with lapstates:  (raw 0)",
         ]), encoding="utf-8")
         source = {"name": "ACC", "sim": "acc", "server_log_path": str(path)}
-        result = read_acc_leaderboard(source)
+        with patch("woacc_tracker.core.acc_live.server_process_status", return_value={"is_online": True, "process_id": 1, "process_started_at": None}):
+            result = read_acc_leaderboard(source)
         self.assertEqual(result["status"]["players_online"], 1)
         self.assertEqual(result["entries"][0]["best_lap_ms"], 101000)
         self.assertEqual(result["entries"][0]["laps_candidate"], 1)

@@ -1,4 +1,13 @@
 {
+  "actions": "Azione",
+  "desktop_configured": "configurato",
+  "desktop_discord_setup_saved": "Configurazione Discord salvata",
+  "desktop_open_logs": "Apri log",
+  "desktop_woacc_share": "Condividi dati con WOACC (Bridge API attiva)",
+  "desktop_woacc_share_hint": "Attiva per impostazione predefinita. Disattivala per impedire a ACC_JSON_Monitor_Plus 2 di importare questo tracker.",
+  "lang_code": "it",
+  "no_logs_available": "Nessun log disponibile",
+  "retry": "Riprova",
   "lang_name": "Italiano",
   "home": "Home",
   "servers": "Server",

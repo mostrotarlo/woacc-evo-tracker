@@ -1,4 +1,9 @@
 {
+  "actions": "Acción",
+  "desktop_configured": "configurado",
+  "desktop_discord_setup_saved": "Configuración de Discord guardada",
+  "no_logs_available": "No hay registros disponibles",
+  "retry": "Reintentar",
   "lang_name": "Español",
   "home": "Inicio",
   "servers": "Servidores",
@@ -364,7 +369,7 @@
   "players_online_short": "Jugadores online",
   "online_servers": "Servidores online",
   "players_online": "Jugadores online",
-  "online": "Online",
+  "online": "En línea",
   "offline": "Salido",
   "live_leaderboard": "Leaderboard live",
   "last_lap": "Ultima vuelta",

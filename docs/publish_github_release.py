@@ -56,7 +56,7 @@ def main():
     files = [ROOT / "release" / f"WOACC_Tracker_v{VERSION}_Windows_x64.zip",
              ROOT / "release" / f"WOACC_Tracker_v{VERSION}_Windows_x64.zip.sha256",
              ROOT / "output/pdf" / f"WOACC_Tracker_{VERSION}_Manual_IT_EN_FR_ES.pdf",
-             ROOT / "docs/assets/woacc-evo-acc-tracker-15.1.0.png"]
+             ROOT / "docs/assets" / f"woacc-evo-acc-tracker-{VERSION}.png"]
     upload = release["upload_url"].split("{", 1)[0]
     for file in files:
         item = api(upload + "?name=" + urllib.parse.quote(file.name), "POST", file.read_bytes(), "application/octet-stream")

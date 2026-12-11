@@ -115,7 +115,7 @@ Le classement doit concerner le segment de session reconnu, pas tout le fichier 
 ## Provisoire
 Un log ne prouve pas toujours la validité : une coupure peut ne laisser aucun indice exploitable. Le JSON de fin de session constitue l'archive définitive. Ne pas considérer un temps candidat live comme sûrement valide.
 Le classement course live reste en attente de données fiables, sans inventer les positions. ACC présente des limites liées à la portion de log lue et aux événements ; une page vide peut signifier qu'il manque le changement de session ou l'identité de connexion.
-! Statut, joueurs et météo live sont déduits des logs/configuration, pas interrogés directement dans le jeu. Logs anciens/non actualisés et météo aléatoire peuvent induire des indications incomplètes. Activer seulement le live utile ; aucune capacité universelle en nombre de serveurs n'est garantie.
+! Les serveurs surveillés en marche figurent en tête de l'accueil, même sans résultats. La case commande uniquement le classement. Sur EVO, le compteur suit les entrées confirmées et les départs reconnus ; cinq minutes sans mise à jour suspendent seulement le classement.
 """),
 ("Accès local et LAN sans Caddy", """
 ## D'abord sur le PC
@@ -172,10 +172,10 @@ Températures, grip et humidité sont partagés si disponibles ; sinon null/ND. 
 """),
 ("Mises à jour, sauvegardes et dépannage", """
 ## Mise à jour
-1. Sauvegarder %APPDATA%\\WOACC_Tracker et l'ancien dossier application. Copier SQLite à tracker arrêté ou avec un outil de sauvegarde cohérent.
-2. Arrêter le tracker/service. Retirer le service AVANT de déplacer son dossier ; arrêter aussi le service avant remplacement sur place.
-3. Extraire la nouvelle version complète sans écraser la configuration personnelle par un exemple.
-4. Vérifier version/sources, réinstaller le service si nécessaire et tester site, API et un nouvel import.
+1. Fermer l'ancien Tracker. Si le service Windows est installé, le retirer depuis l'ancienne application avant de changer de dossier.
+2. Extraire le ZIP dans un nouveau dossier. Avant d'ouvrir l'application, lancer UPDATE_WOACC.cmd avec le même compte Windows.
+3. Le profil partagé reste en place. SQLite et les paramètres sont sauvegardés dans upgrade_backups. Pour un ancien profil local, indiquer le dossier avec config.json. Aucune donnée existante n'est écrasée.
+4. Vérifier historique et réglages, puis réinstaller le service si nécessaire. Garder l'ancienne version et la sauvegarde jusqu'à validation.
 ::Aucune session|Vérifier mode, dossier, source active et JSON complet ; parfois créé uniquement en fin de session.
 ::Aucun live|Vérifier log actuel du bon serveur, activation et limites. Ne pas supprimer un log en cours d'écriture.
 ::Port occupé|Arrêter l'autre instance ou changer port/proxy/pare-feu. Ne pas lancer deux moteurs app/service.
@@ -302,7 +302,7 @@ Debe reflejar el segmento reconocido en el log, no todo el archivo. En EVO cambi
 ## Datos provisionales
 El log no garantiza validez: un recorte puede no dejar señal reconocible. El JSON final es la fuente definitiva del historial. No considerar un tiempo live candidato como prueba de vuelta válida.
 Clasificación live de carrera pendiente de datos fiables; no se inventan posiciones. ACC tiene límites por la porción de log leída y eventos disponibles: una página vacía puede indicar cambio de sesión o identidad de conexión ausentes.
-! Estado online, jugadores y clima live son inferidos de logs/configuración, no consultas directas al juego. Logs viejos/no actualizados y clima aleatorio pueden dar indicaciones incompletas. Activar solo el live necesario; no existe capacidad garantizada universal de servidores.
+! Los servidores supervisados encendidos aparecen primero en Inicio, incluso sin resultados. La casilla controla solo la clasificación. En EVO el contador sigue las entradas confirmadas y las salidas reconocidas; cinco minutos sin actualizaciones solo suspenden la clasificación.
 """),
 ("Acceso local y LAN sin Caddy", """
 ## Primero en el PC
@@ -359,10 +359,10 @@ Condiciones disponibles incluyen temperatura, grip y mojado; ausentes quedan nul
 """),
 ("Actualizaciones, copias y solución de problemas", """
 ## Actualización
-1. Respaldar %APPDATA%\\WOACC_Tracker y carpeta anterior. Copiar SQLite con tracker detenido o con herramienta de respaldo coherente.
-2. Detener tracker/servicio. Eliminar servicio ANTES de mover su carpeta; incluso actualizando allí detenerlo antes de reemplazar archivos.
-3. Extraer release completa sin sobrescribir configuración personal con ejemplos.
-4. Comprobar versión/fuentes, reinstalar servicio si procede y probar web, API y nueva sesión.
+1. Cerrar el Tracker anterior. Si está instalado como servicio, quitarlo desde la aplicación anterior antes de cambiar de carpeta.
+2. Extraer el ZIP en una carpeta nueva. Antes de abrir la aplicación, ejecutar UPDATE_WOACC.cmd con el mismo usuario de Windows.
+3. El perfil compartido no se mueve. Se guardan SQLite y ajustes en upgrade_backups. Para un perfil local antiguo, indicar la carpeta con config.json. No se sobrescriben datos existentes.
+4. Comprobar historial y ajustes y reinstalar el servicio si corresponde. Conservar la versión anterior y la copia hasta validar que funciona.
 ::Sin sesiones|Revisar modo, carpeta, fuente activa y JSON completo; dedicado puede generarlo solo al final.
 ::Sin live|Revisar log actualizado del servidor correcto, activación y límites. No borrar mientras se escribe.
 ::Puerto ocupado|Detener otra instancia o cambiar puerto/proxy/firewall. No ejecutar app/servicio como motores separados.

@@ -10,7 +10,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from woacc_tracker.core.database import Database
 from woacc_tracker.core.security import verify_password
-from woacc_tracker.core.utils import ms_to_time, format_gap
+from woacc_tracker.core.utils import ms_to_time, format_gap, make_server_key
 from woacc_tracker.core.translations import available_languages, load_vocabulary, pick_language
 from woacc_tracker.core.config import save_config, DEFAULT_WOACC_API_KEY
 from woacc_tracker.core.server_log import is_live_leaderboard_enabled, read_live_server_leaderboard, read_live_servers_status
@@ -75,11 +75,12 @@ def create_app(db: Database, cfg: Dict[str, Any]) -> Flask:
             return read_live_servers_status(scoped, include_details=include_details)
         items = []
         for index, source in enumerate(cfg.get("sources") or []):
-            if source.get("sim") != "acc" or not source.get("enabled", True) or not is_live_leaderboard_enabled(source):
+            if source.get("sim") != "acc" or not source.get("enabled", True):
                 continue
             item = read_acc_status(source, include_details=include_details)
             item["source_index"] = index
-            if item["has_log"]:
+            item["live_leaderboard_enabled"] = is_live_leaderboard_enabled(source)
+            if item["has_log"] or item["is_online"]:
                 items.append(item)
         online = [item for item in items if item["is_online"]]
         return {"items": items, "online": online, "has_logs": bool(items),
@@ -318,6 +319,19 @@ def create_app(db: Database, cfg: Dict[str, Any]) -> Flask:
     @login_required
     def home():
         sim = active_sim()
+        status = live_status(include_details=True)
+        g.live_servers = status
+        online_servers = [
+            (("acc::" if sim == "acc" else "") + make_server_key(
+                item.get("server_name") or item.get("source_name") or "",
+                item.get("track_name") or "",
+                (item.get("track_layout") or "") if sim == "evo" else "",
+            ), item)
+            for item in status.get("online", [])
+        ]
+        online_keys = sorted({key for key, _ in online_servers})
+        priority = ("CASE WHEN s.server_key IN (" + ",".join("?" for _ in online_keys) + ") THEN 1 ELSE 0 END"
+                    if online_keys else "0")
         stats = db.one(
             """SELECT
                 (SELECT COUNT(*) FROM servers WHERE sim=?) AS servers,
@@ -326,16 +340,26 @@ def create_app(db: Database, cfg: Dict[str, Any]) -> Flask:
                 (SELECT MAX(session_datetime) FROM sessions WHERE sim=?) AS last_session
             """, (sim, sim, sim, sim)
         )
-        servers = db.query(
-            """SELECT s.*, COUNT(se.id) AS entries_count, COUNT(DISTINCT se.driver_id) AS drivers_count, COUNT(sess.id) AS sessions_count
+        archived = db.query(
+            f"""SELECT s.*, {priority} AS is_online,
+                      COUNT(se.id) AS entries_count, COUNT(DISTINCT se.driver_id) AS drivers_count, COUNT(sess.id) AS sessions_count
                FROM servers s
                LEFT JOIN sessions sess ON sess.server_id=s.id
                LEFT JOIN session_entries se ON se.session_id=sess.id
                WHERE s.sim=?
                GROUP BY s.id
-               ORDER BY s.last_session_at DESC
-               LIMIT 8""", (sim,)
+               ORDER BY is_online DESC, s.last_session_at DESC, s.id DESC
+               LIMIT ?""", (*online_keys, sim, max(8, len(online_keys)))
         )
+        online_archive = {row["server_key"]: dict(row) for row in archived if row["is_online"]}
+        servers = [
+            online_archive.get(key) or dict(item, id=None, server_name=item.get("server_name") or item.get("source_name"),
+                                            sessions_count=0, last_session_at="")
+            for key, item in online_servers
+        ]
+        servers.sort(key=lambda row: (row["last_session_at"] or "", row["id"] or 0), reverse=True)
+        offline = [row for row in archived if not row["is_online"]]
+        servers.extend(offline[:max(0, 8 - len(servers))])
         sessions = db.query(
             """SELECT sess.*, srv.server_name, srv.track_name, srv.track_layout
                FROM sessions sess JOIN servers srv ON srv.id=sess.server_id

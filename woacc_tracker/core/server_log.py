@@ -5,6 +5,8 @@ from datetime import datetime
 from pathlib import Path
 from time import monotonic
 from typing import Any, Dict, Iterable, Optional
+from .server_process import LIVE_STATE_SECONDS, server_process_status
+from .evo_presence import read_presence
 
 
 LOG_PREFIX_RE = re.compile(r"^\[(?P<ts>[^\]]+)\]\s+\[[^\]]+\]\s+\[[^\]]+\]\s?(?P<msg>.*)$")
@@ -28,7 +30,6 @@ MAX_WEATHER_MATCH_SECONDS = 12 * 60 * 60
 LIVE_TAIL_BYTES = 512 * 1024
 LIVE_STATUS_TAIL_BYTES = 64 * 1024
 LIVE_HEAD_BYTES = 512 * 1024
-LIVE_ONLINE_SECONDS = 180
 LIVE_CACHE_SECONDS = 5
 _LIVE_CACHE: Dict[str, tuple[float, Dict[str, Any]]] = {}
 
@@ -270,11 +271,25 @@ def _weather_candidates_from_log(path: Path) -> list[Dict[str, Any]]:
     return items
 
 
+def _expire_live_state(status, now=None):
+    state_ts = _parse_ts(status.get("last_state_at"))
+    started = status.get("process_started_at")
+    status["has_fresh_state"] = bool(status["is_online"] and state_ts and
+        0 <= ((now or datetime.now()) - state_ts).total_seconds() <= LIVE_STATE_SECONDS and
+        (not started or state_ts.timestamp() >= started))
+    count_ts = _parse_ts(status.get("last_player_count_at"))
+    if not status["is_online"] or (started and (not count_ts or count_ts.timestamp() < started)):
+        status["players_online"] = 0
+    return status
+
+
 def read_live_server_status(source: Dict[str, Any], now: Optional[datetime] = None, include_details: bool = True) -> Dict[str, Any]:
+    runtime = server_process_status(dict(source, sim="evo"))
     cache_key = _source_cache_key("status", source, "details" if include_details else "light")
     cached = _cache_get(cache_key)
-    if cached is not None:
-        return cached
+    if cached is not None and cached.get("process_started_at") == runtime.get("process_started_at"):
+        cached.update(runtime)
+        return _expire_live_state(cached, now)
 
     log_path = (source.get("server_log_path") or "").strip()
     path = Path(log_path) if log_path else None
@@ -286,7 +301,10 @@ def read_live_server_status(source: Dict[str, Any], now: Optional[datetime] = No
         "is_online": False,
         "last_log_at": "",
         "players_online": 0,
+        "has_fresh_state": False,
+        "last_state_at": "",
     }
+    status.update(runtime)
     if not path or not path.exists() or not path.is_file():
         return _cache_set(cache_key, status)
 
@@ -296,6 +314,8 @@ def read_live_server_status(source: Dict[str, Any], now: Optional[datetime] = No
 
     last_ts: Optional[datetime] = None
     latest_players: Optional[int] = None
+    last_count_ts: Optional[datetime] = None
+    last_state_ts = None
     for line in lines:
         ts_raw, msg = _line_parts(line)
         parsed_ts = _parse_ts(ts_raw)
@@ -305,8 +325,12 @@ def read_live_server_status(source: Dict[str, Any], now: Optional[datetime] = No
         if players_match:
             try:
                 latest_players = int(players_match.group("count"))
+                last_count_ts = parsed_ts
+                last_state_ts = parsed_ts
             except ValueError:
                 pass
+        elif NEW_LAP_RE.search(msg) or SPLIT_RE.search(msg) or CONNECT_RE.search(msg) or DISCONNECT_RE.search(msg):
+            last_state_ts = parsed_ts
 
     if include_details:
         latest_definition: Optional[Dict[str, Any]] = None
@@ -325,14 +349,21 @@ def read_live_server_status(source: Dict[str, Any], now: Optional[datetime] = No
             status["server_name"] = weather.get("server_name") or status["server_name"]
             status["session_type"] = weather.get("session_type") or ""
 
+    confirmed_players, confirmed_at = read_presence(path, runtime, _line_parts, _parse_ts)
+    confirmed_ts = _parse_ts(confirmed_at)
+    if confirmed_ts and (last_count_ts is None or confirmed_ts >= last_count_ts):
+        latest_players = confirmed_players
+        last_count_ts = confirmed_ts
+        last_state_ts = max(confirmed_ts, last_state_ts) if last_state_ts else confirmed_ts
     if latest_players is not None:
         status["players_online"] = latest_players
+        if last_count_ts:
+            status["last_player_count_at"] = last_count_ts.isoformat(timespec="milliseconds")
     if last_ts:
         status["last_log_at"] = last_ts.isoformat(timespec="seconds")
-        ref = now or datetime.now()
-        status["is_online"] = abs((ref - last_ts).total_seconds()) <= LIVE_ONLINE_SECONDS
-
-    return _cache_set(cache_key, status)
+    if last_state_ts:
+        status["last_state_at"] = last_state_ts.isoformat(timespec="seconds")
+    return _cache_set(cache_key, _expire_live_state(status, now))
 
 
 def is_live_leaderboard_enabled(source: Dict[str, Any]) -> bool:
@@ -349,11 +380,10 @@ def read_live_servers_status(cfg: Dict[str, Any], include_details: bool = False)
     for index, source in enumerate(cfg.get("sources") or []):
         if not source.get("enabled", True):
             continue
-        if not is_live_leaderboard_enabled(source):
-            continue
         item = read_live_server_status(source, include_details=include_details)
         item["source_index"] = index
-        if item.get("has_log"):
+        item["live_leaderboard_enabled"] = is_live_leaderboard_enabled(source)
+        if item.get("has_log") or item.get("is_online"):
             items.append(item)
     online = [item for item in items if item.get("is_online")]
     return _cache_set(cache_key, {
@@ -483,12 +513,17 @@ def _active_session_start_index(lines: list[str]) -> int:
 
 
 def read_live_server_leaderboard(source: Dict[str, Any]) -> Dict[str, Any]:
+    status = read_live_server_status(source)
     cache_key = _source_cache_key("leaderboard", source)
     cached = _cache_get(cache_key)
     if cached is not None:
+        cached["status"] = status
+        if not status["is_online"] or not status.get("has_fresh_state") or not status["players_online"]:
+            cached["entries"] = []
+            for key in ("online_entries", "offline_entries", "unknown_entries"):
+                cached[key] = 0
         return cached
 
-    status = read_live_server_status(source)
     result: Dict[str, Any] = {
         "status": status,
         "entries": [],
@@ -504,7 +539,7 @@ def read_live_server_leaderboard(source: Dict[str, Any]) -> Dict[str, Any]:
     if session_type in {"RACE", "R"}:
         result["race_pending"] = True
         return _cache_set(cache_key, result)
-    if int(status.get("players_online") or 0) <= 0:
+    if not status.get("has_fresh_state") or int(status.get("players_online") or 0) <= 0:
         return _cache_set(cache_key, result)
 
     raw_lines = _tail_lines(path, max_bytes=max(LIVE_TAIL_BYTES * 4, 2 * 1024 * 1024))

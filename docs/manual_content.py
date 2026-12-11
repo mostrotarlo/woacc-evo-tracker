@@ -117,7 +117,7 @@ La classifica deve riferirsi al segmento di sessione riconosciuto nel log, non a
 ## Dati provvisori
 I log non garantiscono sempre la validità del giro: un taglio può non avere una segnalazione riconoscibile. Il risultato JSON di fine sessione è la fonte per lo storico definitivo. Non usare un tempo live candidato come prova certa di validità.
 La classifica di gara live è ancora sospesa: non viene inventata una posizione attuale senza dati affidabili. Il live ACC ha limiti aggiuntivi dovuti alla porzione di log letta e agli eventi disponibili; una pagina vuota può indicare che manca il cambio sessione o l'identità della connessione nel segmento letto.
-! Stato online, numero piloti e meteo live sono ricostruzioni da log/configurazione, non interrogazioni dirette del gioco. File vecchi, log non aggiornati e meteo casuale possono produrre indicazioni incomplete. Per molti server abilitare solo il live necessario; non c'è un numero di server garantito per ogni PC.
+! I server monitorati accesi compaiono in cima alla Home, anche senza risultati. La spunta abilita solo la classifica. Su EVO, il contatore segue gli ingressi confermati e le uscite riconosciute; i cinque minuti senza aggiornamenti sospendono solo la classifica.
 """),
 ("Accesso locale e LAN senza Caddy", """
 ## Prima sullo stesso PC
@@ -174,10 +174,10 @@ Le condizioni disponibili includono temperature, grip e bagnato; i campi mancant
 """),
 ("Aggiornamenti, backup e risoluzione problemi", """
 ## Aggiornare senza perdere dati
-1. Salvare una copia di %APPDATA%\\WOACC_Tracker e della vecchia cartella applicazione. Fare il backup SQLite a tracker fermo, oppure con strumenti di backup SQLite coerenti.
-2. Fermare il tracker. Se il servizio è installato e si cambia cartella, rimuoverlo PRIMA dello spostamento. Anche aggiornando nello stesso percorso fermare il servizio prima di sostituire i file.
-3. Estrarre tutta la nuova release; conservare configurazione e database, non copiarci una configurazione di esempio sopra.
-4. Avviare, controllare versione/sorgenti e reinstallare il servizio se necessario. Verificare sito, API e import di una nuova sessione.
+1. Chiudere il vecchio Tracker. Se installato come servizio, rimuoverlo dalla vecchia app prima di cambiare cartella.
+2. Estrarre lo ZIP in una nuova cartella. Prima di aprire la nuova app, eseguire UPDATE_WOACC.cmd con lo stesso utente Windows.
+3. Il profilo condiviso resta dov'è. SQLite e configurazione sono salvati in upgrade_backups. Per un vecchio profilo locale, indicare la cartella con config.json. La migrazione non sovrascrive dati esistenti.
+4. Aprire la nuova app, verificare storico e impostazioni. Se necessario, reinstallare il servizio. Conservare vecchia installazione e backup finché sito e import funzionano.
 ::Nessuna sessione|Verificare modalità ACC/EVO, cartella giusta, sorgente attiva e presenza di un JSON completo. Il dedicated può creare il risultato solo a fine sessione.
 ::Nessun live|Verificare log del medesimo server, file aggiornato, live abilitato e limiti documentati. Non eliminare un log mentre il dedicated lo scrive.
 ::Porta occupata|Fermare un'altra istanza o cambiare porta e aggiornare proxy/firewall. Non avviare app e servizio come due motori indipendenti.
@@ -304,7 +304,7 @@ The board should represent the session segment recognized in the log, not the wh
 ## Provisional data
 Logs cannot always prove lap validity: a track cut may have no recognizable signal. The completed-session JSON is the source for definitive archived results. Do not treat a candidate live time as proof of a valid lap.
 Live race classification remains pending; current positions are not invented without reliable data. ACC live has additional limitations from the bounded log portion and available events. An empty page can mean the session-change or connection identity is missing in the portion read.
-! Online status, player counts and live weather are inferred from logs/configuration, not direct game queries. Old/unupdated logs and random weather can give incomplete indications. Enable only necessary live sources for many servers; there is no universal server-count capacity guarantee.
+! Running monitored servers appear first on Home, even without results. The checkbox controls only the leaderboard. On EVO, the player count follows confirmed joins and recognized departures; five minutes without an update suspend only the leaderboard.
 """),
 ("Local and LAN access without Caddy", """
 ## On the tracker PC first
@@ -361,10 +361,10 @@ Available conditions include temperatures, grip and wetness; missing fields rema
 """),
 ("Updates, backups and troubleshooting", """
 ## Update without losing data
-1. Back up %APPDATA%\\WOACC_Tracker and the previous application folder. Copy SQLite with the tracker stopped or use a consistent SQLite backup tool.
-2. Stop the tracker. If moving an installed service, remove it BEFORE changing folders. Even when updating in place, stop the service before replacing files.
-3. Extract the whole new release. Retain configuration/database; never overwrite personal settings with an example configuration.
-4. Start, verify version/sources and reinstall the service if needed. Test the website, API and a newly imported session.
+1. Close the old Tracker. If installed as a Windows service, remove it from the old app before changing folders.
+2. Extract the ZIP to a new folder. Before opening the new app, run UPDATE_WOACC.cmd as the same Windows user.
+3. The shared profile stays in place. SQLite and settings are backed up in upgrade_backups. For a legacy local profile, enter the folder containing config.json. Migration never overwrites existing data.
+4. Open the new app and verify history and settings. Reinstall the service if needed. Keep the old installation and backup until the website and imports work.
 ::No sessions|Check simulator mode, correct folder, enabled source and complete JSON. Dedicated servers may create results only when sessions end.
 ::No live data|Check matching/current log, live enabled and documented limits. Never delete a log while the dedicated server is writing it.
 ::Port occupied|Stop the other instance or change port and adjust proxy/firewall. Do not run app/service as independent engines.
