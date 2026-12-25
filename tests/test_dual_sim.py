@@ -12,10 +12,227 @@ from woacc_tracker.core.database import Database
 from woacc_tracker.core.importer import Importer
 from woacc_tracker.core.source_discovery import discover_managed_sources, sync_managed_sources
 from woacc_tracker.core.config import DEFAULT_WOACC_API_KEY
+from woacc_tracker.core.discord_notifications import _tracker_url
 from woacc_tracker.web.app import create_app
 
 
 class DualSimTest(unittest.TestCase):
+    def test_record_schedule_retry_only_failed_channel(self):
+        from woacc_tracker.core.community_records import check,delivery
+        cfg = {"community_records":{}}
+        for sim,path in (("evo",self._evo_file()),("acc",self._acc_file())):
+            sid = self.importer.ensure_source(path.parent,sim,{"sim":sim})
+            self.importer.import_file(path,sid)
+            cfg["community_records"][sim] = dict(enabled=True,weekday=0,time="20:00",webhook=sim,
+                                                 start="2026-01-02T10:00:00",group="car")
+        with patch("woacc_tracker.core.records_discord._post_discord",
+                   side_effect=[(True,"ok"),(False,"failed"),(True,"ok")]) as post:
+            def tick(hour,minute):
+                check(self.db,cfg,lambda _:None,datetime(2026,1,5,hour,minute))
+            tick(19,59)
+            post.assert_not_called()
+            tick(20,0)
+            self.assertIsNone(delivery(self.db,"acc")["last_sent"])
+            self.assertEqual(delivery(self.db,"evo")["status"],"sent")
+            tick(20,4)
+            self.assertEqual(post.call_count,2)
+            tick(20,5)
+            tick(20,10)
+            self.assertEqual([c.args[0] for c in post.call_args_list],["evo","acc","acc"])
+            self.assertEqual(delivery(self.db,"acc")["last_sent"],"2026-01-05T20:05:00")
+
+    def test_records_all_time_category_split(self):
+        from woacc_tracker.core.community_records import records
+        file = self._evo_file()
+        sid = self.importer.ensure_source(file.parent,"test",{"sim":"evo"})
+        self.importer.import_file(file,sid)
+        self.db.execute("UPDATE session_entries SET car_class='GT3',driver_category='AM'")
+        self.db.execute("""INSERT INTO session_entries(session_id,driver_id,driver_guid_key,car_key,car_name,
+                          car_class,driver_category)
+                          SELECT session_id,driver_id,driver_guid_key,'other','car','GT4','PRO'
+                          FROM session_entries LIMIT 1""")
+        self.db.execute("INSERT INTO laps(entry_id,lap_number,lap_time_ms,is_valid) SELECT max(id),1,100000,1 FROM session_entries")
+        self.assertEqual(len(records(self.db,"evo","none")),1)
+        self.assertEqual([r["category"] for r in records(self.db,"evo","car")],[""])
+        self.db.execute("UPDATE sessions SET sim='acc'")
+        self.assertEqual([r["category"] for r in records(self.db,"acc","car")],["GT3","GT4"])
+        for i,category in enumerate(("GT2",""," n/d ","ND")):
+            self.db.execute("""INSERT INTO session_entries(session_id,driver_id,driver_guid_key,car_key,car_name,car_class)
+                            SELECT session_id,driver_id,driver_guid_key,?,'legacy',? FROM session_entries LIMIT 1""",
+                            (str(i+1000),category))
+            self.db.execute("INSERT INTO laps(entry_id,lap_number,lap_time_ms,is_valid) SELECT max(id),1,?,1 FROM session_entries",
+                            (60000-i,))
+        rows = records(self.db,"acc","car")
+        self.assertEqual([r["category"] for r in rows],["GT2","GT3","GT4"])
+        self.assertEqual(rows[1]["lap_ms"],59997)
+        self.assertEqual(rows[2]["lap_ms"],100000)
+        self.db.execute("UPDATE session_entries SET car_name='ACC car #60' WHERE car_class IN ('ND','GT2')")
+        self.db.execute("UPDATE session_entries SET car_name='McLaren 570S GT4' WHERE car_class=''")
+        rows = records(self.db,"acc","car")
+        self.assertEqual([(r["category"],r["lap_ms"]) for r in rows],
+                         [("GT2",60000),("GT3",59998),("GT4",59997)])
+        self.assertEqual(rows[2]["car_name"],"Mercedes-AMG GT4")
+        self.assertEqual(len(records(self.db,"acc","none")),1)
+
+    def test_weekly_recap_keeps_separate_winners_for_shared_track(self):
+        for sim, path in (("evo", self._evo_file()), ("acc", self._acc_file())):
+            source_id = self.importer.ensure_source(path.parent, sim, {"sim": sim})
+            self.assertEqual(self.importer.import_file(path, source_id), "imported")
+        cfg = {"weekly_recap_enabled": True, "weekly_recap_webhook_url": "https://example.com/recap",
+               "weekly_recap_started_at": "2026-10-10T00:00:00", "language": "en"}
+        with patch("woacc_tracker.core.importer.load_config", return_value=cfg), patch(
+            "woacc_tracker.core.records_discord._post_discord", return_value=(True, "sent")
+        ) as post:
+            self.importer.check_weekly_recaps()
+        self.assertEqual(post.call_count,2)
+        evo, acc = [call.args[1]["embeds"][0] for call in post.call_args_list]
+        self.assertTrue(evo["title"].endswith(" - EVO"))
+        self.assertTrue(acc["title"].endswith(" - ACC"))
+        self.assertIn("Ben Test", evo["description"])
+        self.assertNotIn("Ada Test", evo["description"])
+        self.assertIn("Ada Test", acc["description"])
+        self.assertNotIn("Ben Test", acc["description"])
+        self.assertIn("monza", evo["description"])
+        self.assertIn("monza", acc["description"])
+
+    def test_server_detail_defaults_to_history_and_filters_rankings_by_car_and_layout(self):
+        practice = self._evo_file()
+        evo_id = self.importer.ensure_source(practice.parent, "EVO", {"sim": "evo"})
+        data = json.loads(practice.read_text(encoding="utf-8"))
+        data["track_layout_name"] = "GP"
+        data["cars"][0]["car_class"] = "GT3"
+        practice.write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(self.importer.import_file(practice, evo_id), "imported")
+        gp = self.db.one("SELECT id FROM servers WHERE sim='evo'")["id"]
+
+        other_car = practice.with_name("results_20261010_130000_practice.json")
+        data["drivers"][0]["first_name"] = "Second"
+        data["drivers"][0]["player_id"] = "457"
+        data["cars"][0]["model_displayname"] = "BMW M4 GT4"
+        data["cars"][0]["car_class"] = "GT4"
+        other_car.write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(self.importer.import_file(other_car, evo_id), "imported")
+
+        other_layout = practice.with_name("results_20261010_140000_practice.json")
+        data["drivers"][0]["first_name"] = "Short"
+        data["drivers"][0]["player_id"] = "458"
+        data["track_layout_name"] = "Short"
+        other_layout.write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(self.importer.import_file(other_layout, evo_id), "imported")
+        short = self.db.one("SELECT id FROM servers WHERE sim='evo' AND track_layout='Short'")["id"]
+
+        acc = self._acc_file()
+        acc_id = self.importer.ensure_source(acc.parent, "ACC", {"sim": "acc"})
+        self.assertEqual(self.importer.import_file(acc, acc_id), "imported")
+        acc_server = self.db.one("SELECT id FROM servers WHERE sim='acc'")["id"]
+
+        client = create_app(self.db, {"tracker_mode": "both", "default_sim": "evo", "sources": []}).test_client()
+        url = f"/server/{gp}"
+        history = client.get(url)
+        self.assertEqual(history.status_code, 200)
+        self.assertIn(b'id="server-session-history"', history.data)
+        self.assertNotIn(b'id="server-best-times"', history.data)
+        self.assertIn(b'2026-10-10T12:00:00', history.data)
+        self.assertNotIn(b'2026-10-10T14:00:00', history.data)
+
+        def ranking(**filters):
+            page = client.get(url, query_string={"tab": "leaderboard", **filters})
+            self.assertEqual(page.status_code, 200)
+            self.assertNotIn(b'id="server-session-history"', page.data)
+            self.assertIn(b'id="server-best-times"', page.data)
+            return page.data
+
+        default = ranking()
+        self.assertIn(b"<td>Ben Test</td>", default)
+        self.assertIn(b"<td>Second Test</td>", default)
+        by_car = ranking(car="BMW M4 GT4")
+        self.assertNotIn(b"<td>Ben Test</td>", by_car)
+        self.assertIn(b"<td>Second Test</td>", by_car)
+        by_layout = ranking(track=short, car="BMW M4 GT4")
+        self.assertIn(b"<td>Short Test</td>", by_layout)
+        self.assertNotIn(b"<td>Second Test</td>", by_layout)
+        foreign = ranking(track=acc_server)
+        self.assertIn(b"<td>Ben Test</td>", foreign)
+        self.assertNotIn(b"<td>Ada Test</td>", foreign)
+        by_class = ranking(car_class="GT4")
+        self.assertIn(b"<td>GT4</td>", by_class)
+        self.assertIn(b"<td>Second Test</td>", by_class)
+        self.assertNotIn(b"<td>Ben Test</td>", by_class)
+
+    def test_acc_car_group_is_backfilled_without_reimport_and_is_separate_from_cup(self):
+        path = self._acc_file()
+        data = json.loads(path.read_text(encoding="utf-16"))
+        car = data["sessionResult"]["leaderBoardLines"][0]["car"]
+        car["carGroup"] = "gt3"
+        path.write_text(json.dumps(data), encoding="utf-16")
+        source_id = self.importer.ensure_source(path.parent, "ACC", {"sim": "acc"})
+        self.assertEqual(self.importer.import_file(path, source_id), "imported")
+        self.assertEqual(tuple(self.db.one("SELECT car_class, driver_category FROM session_entries")), ("GT3", "PRO"))
+        self.db.execute("UPDATE session_entries SET car_class=''")
+        self.db.execute("UPDATE sessions SET car_classes_checked=0")
+        self.assertEqual(self.importer.import_file(path, source_id), "skipped")
+        self.assertEqual(tuple(self.db.one("SELECT car_class, driver_category FROM session_entries")), ("GT3", "PRO"))
+        self.assertEqual(len(self.db.query("SELECT id FROM sessions")), 1)
+
+    def test_discord_session_announces_server_not_record_event(self):
+        cases = (("evo", self._evo_file(), "simple"), ("acc", self._acc_file(), "detailed"))
+        for sim, path, mode in cases:
+            with self.subTest(sim=sim), patch(
+                "woacc_tracker.core.discord_notifications._post_discord", return_value=(True, "sent")
+            ) as post, patch(
+                "woacc_tracker.core.discord_notifications.load_config",
+                return_value={"public_url": "https://tracker.example.com", "base_path": "/tracker"},
+            ):
+                source_id = self.importer.ensure_source(path.parent, "Local source", {
+                    "sim": sim, "announce_name": "Fmp Record", "session_notify_enabled": True,
+                    "session_notify_webhook_url": "https://example.com/session-webhook",
+                    "session_notify_mode": mode,
+                })
+                self.assertEqual(self.importer.import_file(path, source_id), "imported")
+                post.assert_called_once()
+                embed = post.call_args.args[1]["embeds"][0]
+                self.assertTrue(embed["description"].startswith("**Shared name**\n"))
+                self.assertNotIn("Fmp Record", str(embed))
+                self.assertTrue(any("https://tracker.example.com/tracker/session/" in field["value"]
+                                    for field in embed["fields"]))
+                if mode == "detailed":
+                    self.assertTrue(any("Ada Test \u2014 **1:40.000** \u00b7 Ferrari 296 GT3" in field["value"]
+                                        for field in embed["fields"]))
+
+    def test_discord_session_link_selects_its_simulator(self):
+        for sim, path in (("evo", self._evo_file()), ("acc", self._acc_file())):
+            source_id = self.importer.ensure_source(path.parent, sim, {"sim": sim})
+            self.assertEqual(self.importer.import_file(path, source_id), "imported")
+        cfg = {"tracker_mode": "both", "default_sim": "acc", "sources": [],
+               "base_path": "/tracker", "public_url": "https://tracker.example.com/tracker"}
+        client = create_app(self.db, cfg).test_client()
+        headers = {"X-Forwarded-Prefix": "/tracker", "X-Forwarded-Host": "tracker.example.com"}
+        for row in self.db.query("SELECT id, sim FROM sessions ORDER BY sim DESC"):
+            with self.subTest(sim=row["sim"]), patch(
+                "woacc_tracker.core.discord_notifications.load_config", return_value=cfg
+            ):
+                url = _tracker_url(row["id"])
+                self.assertEqual(url, f"https://tracker.example.com/tracker/session/{row['id']}")
+                page = client.get(url.removeprefix(cfg["public_url"]), headers=headers)
+                self.assertEqual(page.status_code, 200)
+                self.assertIn(b"Ben Test" if row["sim"] == "evo" else b"Ada Test", page.data)
+                with client.session_transaction() as browser_session:
+                    self.assertEqual(browser_session["active_sim"], row["sim"])
+        self.assertEqual(client.get("/session/99999", headers=headers).status_code, 404)
+
+    def test_session_link_does_not_open_a_disabled_simulator_or_bypass_login(self):
+        path = self._evo_file()
+        source_id = self.importer.ensure_source(path.parent, "EVO", {"sim": "evo"})
+        self.assertEqual(self.importer.import_file(path, source_id), "imported")
+        session_id = self.db.one("SELECT id FROM sessions")["id"]
+        url = f"/session/{session_id}"
+        client = create_app(self.db, {"tracker_mode": "acc", "sources": []}).test_client()
+        self.assertEqual(client.get(url).status_code, 404)
+        client = create_app(self.db, {"tracker_mode": "both", "password_enabled": True, "sources": []}).test_client()
+        response = client.get(url)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.location, f"/login?next=/session/{session_id}")
+
     def test_proxy_prefix_static_links_and_direct_access(self):
         app = create_app(self.db, {"base_path": "/tracker", "tracker_mode": "both", "sources": []})
         client = app.test_client()
@@ -103,6 +320,7 @@ class DualSimTest(unittest.TestCase):
         self.assertEqual(parsed["entries"][0]["best_lap_ms"], 100000)
         self.assertEqual(parsed["entries"][0]["laps_valid"], 1)
         self.assertEqual(parsed["entries"][0]["car_name"], "Ferrari 296 GT3")
+        self.assertEqual(parsed["entries"][0]["car_class"], "")
         self.assertEqual(parsed["weather"]["weather_type"], "RAIN")
         self.assertIsNone(parsed["weather"]["initial_global_wetness"])
         self.assertEqual(parsed["entries"][0]["steam_id"], "S123")
@@ -235,7 +453,8 @@ class DualSimTest(unittest.TestCase):
         self.assertEqual(client.get("/select-sim/acc").status_code, 302)
         self.assertIn(b"Ada Test", client.get("/leaderboard").data)
         self.assertNotIn(b"Ben Test", client.get("/leaderboard").data)
-        for endpoint in ("/", "/servers", "/sessions", "/records", "/licenses"):
+        self.assertEqual(client.get("/licenses").status_code,404)
+        for endpoint in ("/", "/servers", "/sessions", "/records"):
             self.assertEqual(client.get(endpoint).status_code, 200, endpoint)
         app_with_prefix = create_app(self.db, dict(cfg, base_path="/tracker"))
         prefixed_client = app_with_prefix.test_client()

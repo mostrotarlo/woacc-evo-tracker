@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Callable, Dict, List
 
 from .importer import Importer
+from .prequal import publish_due
 from .source_discovery import sync_managed_sources
 from .config import save_config
 
@@ -55,6 +56,8 @@ class FolderMonitor:
                 
         self.importer.flush_record_announcements()
         self.importer.check_weekly_recaps()
+        if not self._stop.is_set():
+            publish_due(self.importer.db,mode,self.log)
 
     def _loop(self) -> None:
         self.log("Monitoraggio cartelle avviato")

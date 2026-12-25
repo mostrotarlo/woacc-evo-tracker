@@ -33,7 +33,7 @@
     </thead>
     <tbody>
     {% for r in latest %}
-      <tr class="clickable" onclick="window.location='{{ url_for('session_detail', session_id=r.session_id) }}'">
+      <tr{% if r.session_id %} class="clickable" onclick="window.location='{{ url_for('session_detail', session_id=r.session_id) }}'"{% endif %}>
         <td>{{ r.updated_at }}</td>
         <td>{{ r.driver_name }}</td>
         <td><span class="badge">{{ r.license_name }}</span></td>
@@ -63,7 +63,7 @@
     </thead>
     <tbody>
     {% for r in ranking %}
-      <tr class="clickable" onclick="window.location='{{ url_for('session_detail', session_id=r.session_id) }}'">
+      <tr{% if r.session_id %} class="clickable" onclick="window.location='{{ url_for('session_detail', session_id=r.session_id) }}'"{% endif %}>
         <td>{{ loop.index }}</td>
         <td>{{ r.driver_name }}</td>
         <td><span class="badge">{{ r.license_name }}</span></td>

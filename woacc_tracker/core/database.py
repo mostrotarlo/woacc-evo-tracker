@@ -29,6 +29,8 @@ class Database:
         with self.connect() as db:
             db.executescript(SCHEMA)
             self._ensure_columns(db)
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE name='license_evidence'").fetchone():
+                db.executescript(LICENSE_SCHEMA)
             self._backfill_layout_server_keys(db)
             db.commit()
 
@@ -44,6 +46,8 @@ class Database:
         add("session_entries", "avg_valid_lap_ms", "avg_valid_lap_ms INTEGER")
         add("session_entries", "avg_all_lap_ms", "avg_all_lap_ms INTEGER")
         add("session_entries", "driver_category", "driver_category TEXT")
+        add("session_entries", "car_class", "car_class TEXT NOT NULL DEFAULT ''")
+        add("sessions", "car_classes_checked", "car_classes_checked INTEGER NOT NULL DEFAULT 0")
         add("drivers", "driver_category", "driver_category TEXT")
         add("laps", "invalid_reason", "invalid_reason TEXT")
         add("sessions", "weather_log_at", "weather_log_at TEXT")
@@ -198,6 +202,53 @@ class Database:
             finally:
                 del self._local.transaction
 
+
+LICENSE_SCHEMA = """
+BEGIN IMMEDIATE;
+DROP VIEW IF EXISTS current_licenses;
+DROP VIEW IF EXISTS license_controls;
+CREATE VIEW license_controls AS
+SELECT * FROM (
+    SELECT c.*,s.sim,ROW_NUMBER() OVER (
+        PARTITION BY s.sim,c.steam_id ORDER BY c.id DESC
+    ) AS seq FROM license_changes c JOIN import_sources s ON s.id=c.source_id
+) WHERE seq=1 AND action IN ('assign','revoke');
+
+CREATE VIEW IF NOT EXISTS license_evidence AS
+SELECT a.*,src.sim,
+       CASE WHEN upper(substr(a.steam_id,1,1))='S' THEN substr(a.steam_id,2) ELSE a.steam_id END AS steam_key,
+       CASE WHEN lower(trim(a.license_name))='pro' THEN max(2,a.license_rank) ELSE a.license_rank END AS grade
+FROM license_achievements a JOIN import_sources src ON src.id=a.source_id;
+
+CREATE VIEW current_licenses AS
+SELECT source_id,steam_key AS steam_id,driver_name,license_name,grade AS license_rank,
+       best_time_ms,session_id,updated_at,sim
+FROM (
+    SELECT a.*,ROW_NUMBER() OVER (
+        PARTITION BY sim,steam_key ORDER BY grade DESC,updated_at DESC,id DESC
+    ) AS seq FROM license_evidence a
+) ranked WHERE seq=1 AND NOT EXISTS (
+    SELECT 1 FROM license_controls c WHERE c.sim=ranked.sim AND c.steam_id=ranked.steam_key
+)
+UNION ALL SELECT source_id,steam_id,driver_name,license_name,license_rank,NULL,NULL,updated_at,sim
+FROM license_controls WHERE action='assign';
+
+CREATE TABLE IF NOT EXISTS license_archive (
+    source_id INTEGER,steam_id TEXT,driver_name TEXT,license_name TEXT,
+    best_time_ms INTEGER,session_id INTEGER,updated_at TEXT
+);
+CREATE TRIGGER IF NOT EXISTS archive_license_update BEFORE UPDATE ON license_achievements
+BEGIN
+    INSERT INTO license_archive VALUES(OLD.source_id,OLD.steam_id,OLD.driver_name,OLD.license_name,
+                                      OLD.best_time_ms,OLD.session_id,OLD.updated_at);
+END;
+CREATE TRIGGER IF NOT EXISTS archive_license_delete BEFORE DELETE ON license_achievements
+BEGIN
+    INSERT INTO license_archive VALUES(OLD.source_id,OLD.steam_id,OLD.driver_name,OLD.license_name,
+                                      OLD.best_time_ms,OLD.session_id,OLD.updated_at);
+END;
+COMMIT;
+"""
 
 SCHEMA = r"""
 CREATE TABLE IF NOT EXISTS import_sources (
@@ -394,6 +445,26 @@ CREATE TABLE IF NOT EXISTS notification_history (
     FOREIGN KEY(session_id) REFERENCES sessions(id)
 );
 
+CREATE TABLE IF NOT EXISTS license_track_levels (
+    sim TEXT NOT NULL, track TEXT NOT NULL, layout TEXT NOT NULL, levels TEXT NOT NULL,
+    PRIMARY KEY(sim,track,layout)
+);
+CREATE TABLE IF NOT EXISTS license_changes (
+    id INTEGER PRIMARY KEY, source_id INTEGER NOT NULL, steam_id TEXT NOT NULL,
+    driver_name TEXT NOT NULL, action TEXT NOT NULL, license_name TEXT, license_rank INTEGER,
+    reason TEXT, operator TEXT, updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS license_changes_driver ON license_changes(source_id,steam_id,id);
+
+CREATE TABLE IF NOT EXISTS prequal_events (
+    id INTEGER PRIMARY KEY, sim TEXT NOT NULL, settings TEXT NOT NULL, enabled INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS prequal_reports (
+    event_id INTEGER NOT NULL REFERENCES prequal_events(id), day TEXT NOT NULL,
+    created TEXT NOT NULL, snapshot TEXT NOT NULL, status TEXT NOT NULL, final INTEGER NOT NULL,
+    PRIMARY KEY(event_id,day)
+);
+
 CREATE TABLE IF NOT EXISTS license_achievements (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     source_id INTEGER,
@@ -411,6 +482,11 @@ CREATE TABLE IF NOT EXISTS license_achievements (
     FOREIGN KEY(source_id) REFERENCES import_sources(id),
     FOREIGN KEY(driver_id) REFERENCES drivers(id),
     FOREIGN KEY(session_id) REFERENCES sessions(id)
+);
+
+CREATE TABLE IF NOT EXISTS community_delivery (
+    sim TEXT PRIMARY KEY, slot TEXT NOT NULL, status TEXT NOT NULL,
+    pages TEXT NOT NULL, page INTEGER NOT NULL DEFAULT 0, retry_at TEXT, last_sent TEXT
 );
 
 CREATE TABLE IF NOT EXISTS record_weekly_recaps (

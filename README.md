@@ -1,6 +1,10 @@
-# WOACC EVO & ACC Tracker 15.2.0
+# WOACC EVO & ACC Tracker 16.0.0
 
-![WOACC EVO & ACC Tracker](docs/assets/woacc-evo-acc-tracker-15.1.0.png)
+[Windows download](https://github.com/mostrotarlo/woacc-evo-tracker/releases/tag/v16.0.0) | [Manual](output/pdf/WOACC_Tracker_16.0.0_Manual_IT_EN_FR_ES.pdf) | [Live demo](https://woacc.zapto.org/tracker/)
+
+## v16.0.0
+
+Guided prequalifying and license management, class-aware ACC community records, updated Discord and live tracking, and a customizable home page. [Release notes and upgrade instructions](docs/RELEASE_NOTES_16.0.0.md).
 
 ## v15.1.1 Desktop stop and Windows service fix
 

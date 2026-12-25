@@ -55,8 +55,10 @@ def main():
         "name": f"WOACC EVO & ACC Tracker {VERSION}", "body": (ROOT / "docs" / f"RELEASE_NOTES_{VERSION}.md").read_text(encoding="utf-8"), "draft": True, "prerelease": False})
     files = [ROOT / "release" / f"WOACC_Tracker_v{VERSION}_Windows_x64.zip",
              ROOT / "release" / f"WOACC_Tracker_v{VERSION}_Windows_x64.zip.sha256",
-             ROOT / "output/pdf" / f"WOACC_Tracker_{VERSION}_Manual_IT_EN_FR_ES.pdf",
-             ROOT / "docs/assets" / f"woacc-evo-acc-tracker-{VERSION}.png"]
+             ROOT / "output/pdf" / f"WOACC_Tracker_{VERSION}_Manual_IT_EN_FR_ES.pdf"]
+    thumbnail = ROOT / "docs/assets" / f"woacc-evo-acc-tracker-{VERSION}.png"
+    if thumbnail.is_file():
+        files.append(thumbnail)
     upload = release["upload_url"].split("{", 1)[0]
     for file in files:
         item = api(upload + "?name=" + urllib.parse.quote(file.name), "POST", file.read_bytes(), "application/octet-stream")
@@ -66,7 +68,6 @@ def main():
     published = api(f"releases/{release['id']}", "PATCH", {"draft": False, "make_latest": "true"})
     verified = api(f"releases/{release['id']}")
     assert not verified["draft"] and len(verified["assets"]) == len(files)
-    api("", "PATCH", {"description": "WOACC EVO & ACC Tracker: unified dedicated-server results, leaderboards, Discord notifications, Bridge API and Windows service.", "homepage": "https://woacc.zapto.org/tracker/"})
     print(published["html_url"])
 
 

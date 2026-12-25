@@ -1,9 +1,9 @@
 # Current Workspace
 
-Complete working copy of WOACC EVO & ACC Tracker 15.1.2.
+Complete working copy of WOACC EVO & ACC Tracker 16.0.0.
 
 - Source code, tests, entry points and build tools are included.
-- Latest release application: `release/staging/WOACC_Tracker_v15.1.2/WOACC Tracker.exe`.
+- Latest release application: `release/staging/WOACC_Tracker_v16.0.0/WOACC Tracker.exe`.
 - The existing running installation remains in `dist_service/WOACC Tracker/`.
 - Current release archive and checksum: `release/`.
 - Current multilingual PDF manual: `output/pdf/`.

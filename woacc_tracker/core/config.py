@@ -43,6 +43,9 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "theme": {
         "font_family": "Segoe UI, Arial, sans-serif",
         "font_size": 16,
+        "community_size": 34,
+        "community_align": "left",
+        "community_color": "",
         "background": "#0b0f14",
         "card": "#141b24",
         "card2": "#101720",
@@ -68,6 +71,15 @@ def _merge_theme(cfg: Dict[str, Any]) -> Dict[str, Any]:
     return cfg
 
 
+def select_license_source(sources, selected):
+    sim = selected.get("sim") or "evo"
+    for source in sources:
+        if source is not selected and (source.get("sim") or "evo") == sim:
+            source["license_enabled"] = False
+            source["license_started_at"] = ""
+    selected["license_enabled"] = True
+
+
 def load_config() -> Dict[str, Any]:
     ensure_app_dir()
     if not CONFIG_PATH.exists():
@@ -83,6 +95,10 @@ def load_config() -> Dict[str, Any]:
     cfg = DEFAULT_CONFIG.copy()
     cfg.update(data)
     cfg["sources"] = [dict(source, sim=source.get("sim") or "evo") for source in (cfg.get("sources") or [])]
+    for sim in ("evo","acc"):
+        active = [s for s in cfg["sources"] if s["sim"]==sim and s.get("license_enabled")]
+        if len(active)>1:
+            select_license_source(cfg["sources"],max(active,key=lambda s:(bool(s.get("enabled",True)),s.get("license_started_at") or "")))
     if cfg.get("tracker_mode") not in {"evo", "acc", "both"}:
         cfg["tracker_mode"] = "evo"
     if cfg.get("default_sim") not in {"evo", "acc"}:

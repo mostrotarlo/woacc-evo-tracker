@@ -80,3 +80,10 @@
 .sim-switch a{padding:7px 12px;color:var(--muted);text-decoration:none;font-size:13px;font-weight:700}
 .sim-switch a.active{background:var(--accent);color:var(--bg)}
 .sim-label{color:var(--accent);font-size:12px;font-weight:700}
+.server-detail-tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.server-detail-tabs a{padding:10px 16px;border-radius:6px 6px 0 0;border-bottom:2px solid transparent;font-weight:700}
+.server-detail-tabs a[aria-current="page"]{color:var(--text);background:var(--card);border-bottom-color:var(--accent)}
+.server-detail-filters{flex-wrap:wrap;align-items:end}
+.server-detail-filters label{display:grid;gap:5px;flex:0 1 270px;min-width:0;color:var(--muted);font-size:13px}
+.server-detail-filters select{width:100%;min-width:0}
+@media(max-width:600px){.server-detail-filters label{flex:1 1 100%}}

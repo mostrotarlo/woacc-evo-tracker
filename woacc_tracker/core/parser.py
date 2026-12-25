@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 from .utils import key_to_str, make_server_key, parse_datetime_from_filename, display_driver_name
+from .car_classes import car_class
 
 # Nei JSON EVO usati per lo sviluppo, flags==2 indica giro valido.
 # flags==129 indica rientro/teletrasporto ai box: il giro successivo e' outlap.
@@ -180,6 +181,7 @@ def parse_evo_results(path: Path) -> Dict[str, Any]:
             "driver_category": _find_driver_category(driver, car),
             "car_key": car_key,
             "car_name": car.get("model_displayname") or "Unknown car",
+            "car_class": car_class(car, "evo"),
             "race_number": car.get("race_number"),
             "position": standing_index.get(driver_key),
             "standing_time_ms": standing_time_by_driver.get(driver_key),

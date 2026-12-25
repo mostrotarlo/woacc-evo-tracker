@@ -80,7 +80,7 @@ Sélectionner une ligne. Sim, nom, chemin et log permettent de vérifier l'assoc
 ::Modifier chemin log|Choisit un autre log ; il doit appartenir au même serveur que le dossier résultats.
 ::Maintenance > Synchroniser log|EVO uniquement : archive le log avec suffixe progressif _001 et crée un fichier vide. Ne synchronise pas les paramètres et n'importe pas les JSON. Arrêter D'ABORD le dédié, confirmer puis redémarrer.
 ::Setup Discord|Trois fonctions indépendantes : records, nouvelles sessions et licences, chacune avec son webhook.
-::Récap hebdomadaire / Webhook|Gère le résumé global de la communauté, pas seulement le serveur sélectionné.
+::Records de la communauté|Records absolus par circuit et tracé.
 ! Ne pas dupliquer une source sous deux simulateurs. Utiliser un dossier par dédié ; ne pas mélanger manuellement ACC/EVO dans une source configurée pour un seul format.
 """),
 ("Discord, records, licences et récap", """
@@ -90,7 +90,7 @@ Créer un webhook dans les intégrations du canal Discord souhaité et copier l'
 ::Sessions|Activer les notifications et définir le webhook. Simple : disponibilité et lien ; Détaillé : Top 3 pour qualifications/courses, entraînement simple.
 ::Licences|Activer, définir webhook et 1 à 3 seuils nommés, par exemple Gold et 1:45.000 ; 105.000 secondes est aussi accepté. Adapter à piste, voiture et conditions. Effacer historique licences réinitialise acquis/notifications de cette source.
 ## Récap communauté
-Définir Webhook Récap, puis activer Récap hebdomadaire. Résumé global, webhook distinct, tracker devant rester actif. Le statut indique activation et configuration ; aucune publication n'est garantie PC éteint.
+Records absolus par circuit et tracé. Réglez jour, heure locale et webhook séparément pour ACC et EVO. Classe ACC : priorité au JSON, puis au modèle, sinon GT3.
 ! Les fenêtres d'activation évitent de notifier indistinctement tout l'historique. Un import n'entraîne pas toujours une notification. Consulter les logs si nécessaire. Ne jamais publier les webhooks ou clés dans des captures.
 """),
 ("Site, Thème Web et Logs", """
@@ -102,7 +102,7 @@ Définir Webhook Récap, puis activer Récap hebdomadaire. Résumé global, webh
 ::Licences|Résultats des seuils configurés sur les sources.
 ::WOACC / Partager / Langue|Demande d'intégration, lien de la page courante et langue web. La langue desktop se règle dans Général.
 ## Thème Web
-Police/taille définissent la typographie ; fond, cartes et lignes la structure ; texte, texte secondaire, accent, erreur et avertissement les couleurs. Choisir un HEX comme #17613e ou un préréglage et enregistrer. N'affecte pas les onglets desktop. Vérifier le contraste sur mobile.
+Choisissez la police et la taille. Cliquez sur les couleurs RVB. Réglez séparément la couleur, la taille (12-72 px) et la position du titre. L’aperçu utilise des exemples. Enregistrez le thème.
 ## Logs
 L'onglet desktop montre démarrage, analyses et erreurs. Ouvrir Logs présente imports web, diagnostics et Retry si disponible. En service, lire aussi service.log. Retry retente l'import, sans réparer un JSON incomplet du dédié.
 """),
@@ -267,7 +267,7 @@ Seleccionar una fila. Sim, nombre, ruta y log ayudan a comprobar asociación. Co
 ::Modificar ruta del log|Selecciona otro archivo; debe pertenecer al mismo servidor que los resultados.
 ::Mantenimiento > Sincronizar log|Solo EVO: archiva con sufijo progresivo _001 y crea archivo vacío. No importa JSON ni sincroniza ajustes. Detener PRIMERO el dedicado, confirmar y reiniciarlo.
 ::Setup Discord|Tres funciones independientes: records, nuevas sesiones y licencias, con webhooks separados.
-::Resumen semanal / Webhook|Controla el resumen global de la comunidad, no solo el servidor seleccionado.
+::Récords de la comunidad|Récords absolutos por circuito y variante.
 ! No duplicar carpetas bajo simuladores distintos. Una carpeta por dedicado; no mezclar manualmente ACC/EVO en una fuente configurada para un único formato.
 """),
 ("Discord, records, licencias y resumen", """
@@ -277,7 +277,7 @@ Crear un webhook en las integraciones del canal Discord y copiar su URL. Tratarl
 ::Sesiones|Activar y definir webhook. Simple: disponibilidad y enlace; Detallada: Top 3 en clasificación/carrera, práctica simple.
 ::Licencias|Activar, introducir webhook y 1 a 3 umbrales con nombre y tiempo, por ejemplo Gold y 1:45.000; también acepta 105.000 segundos. Adaptar a pista, coche y condiciones. Borrar historial licencias reinicia logros/notificaciones de la fuente.
 ## Resumen comunidad
-Configurar Webhook Resumen y activar Resumen semanal. Es global, con webhook propio; requiere tracker funcionando. El estado indica activación/configuración, no garantiza publicaciones con PC apagado.
+Récords absolutos por circuito y variante. Elige día, hora local y webhook por separado para ACC y EVO. Clase en ACC: primero JSON, después modelo y por último GT3 si se desconoce.
 ! Las ventanas de activación evitan anunciar todo el historial indiscriminadamente. Un import no siempre produce notificación. Consultar Logs si falta un envío. No publicar webhooks ni claves en capturas.
 """),
 ("Web, Tema Web y Logs", """
@@ -289,7 +289,7 @@ Configurar Webhook Resumen y activar Resumen semanal. Es global, con webhook pro
 ::Licencias|Resultados de los umbrales configurados por fuente.
 ::WOACC / Compartir / Idioma|Solicitud de integración, enlace actual e idioma web. Idioma desktop en General.
 ## Tema Web
-Fuente/tamaño controlan tipografía; fondo, tarjetas y líneas la estructura; texto, texto secundario, acento, error y aviso los colores. Usar HEX como #17613e o opciones disponibles y guardar. No cambia pestañas desktop. Comprobar contraste en móvil.
+Elige la fuente y el tamaño. Pulsa las muestras RGB. Ajusta por separado color, tamaño (12-72 px) y alineación del título. La vista previa usa ejemplos. Guarda el tema.
 ## Logs
 Desktop registra inicio, escaneos y errores. Abrir Logs muestra imports web, diagnóstico y Retry cuando exista. En servicio consultar también service.log. Retry reintenta importar, sin reparar un JSON incompleto del dedicado.
 """),

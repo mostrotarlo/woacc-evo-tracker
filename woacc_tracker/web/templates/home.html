@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block content %}
 <section class="hero">
-  <div><h1>{{ cfg.community_name }}</h1><p>{{ t('evo_results_dashboard') }}</p></div>
+  <div style="min-width:0;width:100%"><h1 style="text-align:{{ theme.community_align if theme.community_align in ('left','center','right') else 'left' }};font-size:clamp(12px, {{ theme.community_size|default(34)|int(34) }}px, 72px);color:{{ theme.community_color or 'var(--text)' }};overflow-wrap:anywhere">{{ cfg.community_name }}</h1><p>{{ t('acc_results_dashboard' if active_sim=='acc' else 'evo_results_dashboard') }}</p></div>
 </section>
 <ul class="home-summary">
   <li><a href="{{ url_for('servers') }}">{{ t('detected_servers') }}: <strong>{{ stats.servers or 0 }}</strong></a></li>

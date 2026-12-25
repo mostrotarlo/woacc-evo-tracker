@@ -137,6 +137,72 @@ class LivePresenceTest(unittest.TestCase):
             self.assertEqual(append("Removing dead connection 3"), 0)
             self.assertEqual(append("Alive connections: 2"), 0)
 
+    def test_evo_leaderboard_uses_confirmed_joins_and_only_identified_departures(self):
+        now = datetime.now().isoformat(sep=" ")
+        a, b = "76561198000000001", "76561198000000002"
+        messages = [
+            f"[ConnectionRequest] Connection with user {a} was successful",
+            f"[C:1|G:0] [ServerVehicleSystem][abcd-0001] Creating Car (Test A\t{a})",
+            "TimeAttackRemote Practice created",
+            f"[ConnectionRequest] Connection with user {b} was successful",
+            f"[C:2|G:0] [ServerVehicleSystem][abcd-0002] Creating Car (Test B\t{b})",
+            "New lap carId abcd-0001: 01:41.000",
+            "New lap carId abcd-0002: 01:42.000",
+            "New lap carId abcd-0003: 01:43.000",
+            "connection closed 3 due to not established conn",
+            "Removing dead connection 3",
+            "Removing dead connection 2",
+            "Disconnected carId abcd0002",
+            "",
+        ]
+        self.write([f"[{now}] [server] [info] {msg}" if msg else "" for msg in messages])
+        with patch.object(server_log, "server_process_status", return_value=self.runtime):
+            leaderboard = server_log.read_live_server_leaderboard(self.source)
+        self.assertEqual(leaderboard["status"]["players_online"], 1)
+        self.assertEqual({row["car_id"]: row["online_state"] for row in leaderboard["entries"]},
+                         {"abcd-0001": "online", "abcd-0002": "offline", "abcd-0003": "unknown"})
+
+    def test_evo_driver_finishing_lap_does_not_clear_session_leaderboard(self):
+        now = datetime.now().isoformat(sep=" ")
+        messages = [
+            "TimeAttackRemote Qualifying created",
+            "New lap carId previous: 01:39.000",
+            "OnExitGamemode",
+            "InstantRaceRemote Race created",
+            "Server updated: 2 players",
+            "New lap carId first: 01:41.000",
+            "END_SESSION WatingForOthers Ending Lap for first car",
+            "New lap carId second: 01:42.000",
+            "END_SESSION WatingForOthers Ending Lap for second car",
+        ]
+        self.write([f"[{now}] [gameplay] [info] {msg}" for msg in messages])
+        with patch.object(server_log, "server_process_status", return_value=self.runtime):
+            leaderboard = server_log.read_live_server_leaderboard(self.source)
+        self.assertEqual([row["car_id"] for row in leaderboard["entries"]], ["first", "second"])
+
+    def test_evo_cold_start_uses_same_presence_for_count_and_rows(self):
+        now = datetime.now().isoformat(sep=" ")
+        a = "76561198000000001"
+        messages = [
+            f"[ConnectionRequest] Connection with user {a} was successful",
+            f"[C:1|G:0] [ServerVehicleSystem][abcd-0001] Creating Car (Test A\t{a})",
+            f"[C:1|G:0] [ServerVehicleSystem][abcd-0002] Creating Car (Test A\t{a})",
+            "New lap carId abcd-0001: 01:41.000",
+            "New lap carId abcd-0002: 01:42.000",
+            *("diagnostic " + "x" * 1000 for _ in range(600)),
+            "New lap carId abcd-0002: 01:43.000",
+            "",
+        ]
+        self.write([f"[{now}] [server] [info] {msg}" if msg else "" for msg in messages])
+        with patch.object(server_log, "server_process_status", return_value=self.runtime):
+            status = server_log.read_live_server_status(self.source, include_details=False)
+            leaderboard = server_log.read_live_server_leaderboard(self.source)
+        self.assertEqual(status["players_online"], 1)
+        self.assertEqual(leaderboard["status"]["players_online"], 1)
+        self.assertEqual(leaderboard["online_entries"], 1)
+        self.assertEqual({row["car_id"]: row["online_state"] for row in leaderboard["entries"]},
+                         {"abcd-0001": "unknown", "abcd-0002": "online"})
+
     def test_evo_online_and_state_freshness_are_independent(self):
         now = datetime.now()
         line = f"[{(now-timedelta(seconds=301)).isoformat(sep=' ')}] [server] [info] Server updated: 3 players"
@@ -169,8 +235,9 @@ class LivePresenceTest(unittest.TestCase):
     def test_evo_cached_leaderboard_cannot_outlive_state_timeout(self):
         status = dict(self.runtime, has_fresh_state=False, players_online=2)
         key = server_log._source_cache_key("leaderboard", self.source)
-        server_log._cache_set(key, {"entries": [{"driver": "Old driver"}]})
-        with patch.object(server_log, "read_live_server_status", return_value=status):
+        server_log._cache_set(key, {"result": {"status": dict(status, has_fresh_state=True),
+                                               "entries": [{"driver": "Old driver"}]}, "presence": None})
+        with patch.object(server_log, "_read_live_server_state", return_value=(status, None)):
             result = server_log.read_live_server_leaderboard(self.source)
             self.assertTrue(result["status"]["is_online"])
             self.assertEqual(result["status"]["players_online"], 2)

@@ -82,7 +82,7 @@ Selezionare una riga prima di usare i comandi. Sim, nome, percorso e Log server 
 ::Modifica percorso log|Seleziona un altro log del server. Controllare sempre che appartenga allo stesso server della cartella risultati.
 ::Manutenzione > Sincronizza log server|Solo EVO: archivia il log con un numero progressivo, ad esempio _001, e crea un file vuoto. Non importa JSON e non sincronizza impostazioni. Fermare PRIMA il dedicated, confermare e poi riavviarlo.
 ::Setup Discord|Apre tre schede per record, nuove sessioni e licenze. Le funzioni sono indipendenti e hanno webhook separati.
-::Recap settimanale / Webhook Recap|Gestiscono il riepilogo globale della community. Non sono impostazioni del solo server selezionato.
+::Gestione record community|Record assoluti per pista e layout.
 ! Non duplicare la stessa cartella con due simulazioni diverse. Usare una cartella per dedicated e non mischiare manualmente file ACC ed EVO in una sorgente configurata per un solo formato.
 """),
 ("Discord, record, licenze e recap", """
@@ -92,7 +92,7 @@ In Discord creare un webhook nel canale desiderato dalle impostazioni delle inte
 ::Sessioni|Abilitare notifica nuove sessioni e inserire il webhook dedicato. Semplice invia disponibilità e link; Dettagliata aggiunge Top 3 per qualifica/gara, mantenendo semplice la pratica.
 ::Licenze|Abilitare, impostare webhook e da 1 a 3 soglie con nome e tempo, ad esempio Gold e 1:45.000. È accettato anche 105.000 secondi. Scegliere soglie coerenti con pista, auto e condizioni. Cancella storico licenze azzera risultati/notifiche della funzione per quella sorgente.
 ## Recap della community
-Configurare Webhook Recap e poi abilitare Recap settimanale. È un riepilogo globale con il proprio webhook; richiede che il tracker rimanga in funzione. Lo stato indica se la funzione è attiva e il webhook configurato. Non garantisce una pubblicazione se il PC è spento.
+Record assoluti per pista e layout. Impostare giorno, ora locale e webhook separati per ACC ed EVO. In ACC si può dividere per classe auto: prima il JSON, poi il modello, infine GT3 se sconosciuto.
 ! Le finestre di attivazione evitano di annunciare indiscriminatamente tutto lo storico. Un nuovo import non equivale sempre a una nuova notifica; controllare il Log in caso di invii mancanti. Non includere webhook o chiavi private negli screenshot pubblici.
 """),
 ("Sito web, Tema Web e Log", """
@@ -104,7 +104,7 @@ Configurare Webhook Recap e poi abilitare Recap settimanale. È un riepilogo glo
 ::Licenze|Risultati della funzione a soglie configurata per le sorgenti.
 ::WOACC / Condividi / Lingua|Richiesta di integrazione, link alla pagina attuale e selezione della lingua web. La lingua desktop si sceglie in Generale.
 ## Tema Web
-Font e dimensione testo controllano la tipografia; sfondo, card, card secondaria e linee la struttura; testo, testo secondario, accento, errore e avviso i colori. Usare valori HEX come #17613e oppure le scelte disponibili e premere Salva tema. Non modifica i colori delle schede desktop. Verificare contrasto anche sul telefono.
+Scegliere font e dimensione. Fare clic sui campioni RGB per cambiare colore. Il titolo della community ha colore, dimensione (12-72 px) e posizione indipendenti. L’anteprima della home usa dati di esempio. Premere Salva tema.
 ## Log
 La scheda desktop registra avvio, scansioni ed errori della finestra. Apri Log mostra le importazioni web con errori, diagnostica e Retry quando disponibile. In servizio consultare anche service.log. Retry ritenta l'importazione del file, non ripara un JSON incompleto nel dedicated.
 """),
@@ -269,7 +269,7 @@ Select a row before using commands. Sim, Name, Path and Server Log help verify a
 ::Edit Log Path|Selects another server log. Make sure it belongs to the same server as the results folder.
 ::Maintenance > Sync Server Log|EVO only: archives the log with a progressive suffix such as _001 and creates an empty file. Does not import JSON or synchronize settings. Stop the dedicated server FIRST, confirm, then restart it.
 ::Setup Discord|Opens independent tabs for records, new sessions and licenses, each with a separate webhook.
-::Weekly Recap / Recap Webhook|Controls the global community summary, not just the selected server.
+::Community records|All-time records per track and layout.
 ! Do not add the same folder twice under different simulators. Use one results folder per dedicated server and do not manually mix ACC/EVO files in a source configured for a single format.
 """),
 ("Discord, records, licenses and recap", """
@@ -279,7 +279,7 @@ Create a webhook in the target Discord channel's integration settings and copy i
 ::Sessions|Enable new-session notifications and enter their webhook. Simple sends availability and a tracker link; Detailed adds Top 3 for qualifying/races, keeping practice simple.
 ::Licenses|Enable, enter webhook and 1 to 3 named time thresholds, for example Gold and 1:45.000. 105.000 seconds is also accepted. Match thresholds to track, car and conditions. Clear License History resets this source's license achievements/notifications.
 ## Community recap
-Configure Recap Webhook, then enable Weekly Recap. This global summary has its own webhook and requires the tracker to stay running. Status shows whether the feature is enabled and a webhook is configured; it cannot publish while the PC is off.
+All-time records per track and layout. Choose a day, local time and webhook separately for ACC and EVO. ACC can split by car class: JSON first, then model, then GT3 if unknown.
 ! Activation windows prevent indiscriminate notifications for all historical data. A new import does not always trigger a new notification. Check Logs if delivery is missing. Never include webhook URLs or private keys in public screenshots.
 """),
 ("Website, Web Theme and Logs", """
@@ -291,7 +291,7 @@ Configure Recap Webhook, then enable Weekly Recap. This global summary has its o
 ::Licenses|Achievements from the threshold feature configured for sources.
 ::WOACC / Share / Language|Integration request, current-page sharing and website language. Set desktop language in General.
 ## Web Theme
-Font and font size control typography. Background, Card, Secondary Card and Lines control structure; Text, Secondary Text, Accent, Error and Warning set colors. Use HEX values such as #17613e or available presets, then Save Theme. Does not change desktop tab colors. Check contrast on mobile too.
+Choose the font and size. Click RGB swatches to edit colors. Set community title color, size (12-72 px) and alignment independently. The home preview uses sample data. Select Save theme.
 ## Logs
 The desktop Log tab records window startup/scans/errors. Open Logs shows website imports, errors, diagnostics and Retry when available. In service mode also inspect service.log. Retry attempts another import; it cannot repair an incomplete dedicated-server JSON.
 """),

@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block content %}
+<section data-prequal-event="{{ event_id }}" data-version="{{ version }}">
+<div class="page-head"><h1>{{ t('prequal','Prequalifying') }}</h1>
+<nav class="server-detail-tabs">
+{% for id,name in events.items() %}
+<a href="{{ url_for('prequal',event_id=id) }}"{% if id==event_id %} aria-current="page"{% endif %}>{{ name }}</a>
+{% endfor %}
+</nav></div>
+<div class="page-head">
+<h2>{{ events[event_id] }} <span class="badge {{ 'imported' if state=='final' else 'skipped' }}">{{ t('pq_' ~ state,state) }}</span></h2>
+<p>{{ start }} → {{ end }}</p>
+</div>
+{% for idx,name in links %}
+<a class="live-link" href="{{ url_for('live_leaderboard',source_index=idx) }}">{{ t('live_leaderboard','Live leaderboard') }} · {{ name }}</a>
+{% endfor %}
+{% if categories %}
+<div class="page-head">
+<nav class="server-detail-tabs" aria-label="{{ t('category','Category') }}">
+{% for name in categories %}
+<a href="{{ url_for('prequal',event_id=event_id,category=name) }}"{% if name==category %} aria-current="page"{% endif %}>{{ name }}</a>
+{% endfor %}
+</nav></div>
+{% endif %}
+{% if report %}
+<p>{{ t('pq_best','Best laps') }}: {{ report.count }} · {{ t('valid_laps','Valid laps') if report.quota=='valid' else t('laps','Laps') }}: {{ report.limit or '∞' }}</p>
+{% if not report.rows %}<p>{{ t('no_laps','No laps') }}</p>{% endif %}
+{% for track,entries in report.rows|groupby('track',default=report.track|default(''),case_sensitive=True) %}
+{% for layout,drivers in entries|groupby('layout',default=report.layout|default(''),case_sensitive=True) %}
+<h2>{{ track }} {{ layout }}</h2>
+{% for category,rows in drivers|groupby('category',case_sensitive=True) %}
+<div style="overflow:auto"><table>
+<thead><tr><th>#</th><th>{{ t('driver','Driver') }}</th><th>{{ t('laps','Laps') }}</th><th>{{ t('time','Time') }}</th><th>{{ t('total','Total') }}</th></tr></thead>
+<tbody>{% for r in rows %}
+{% set detail = session_link(r) if r.entry else '' %}
+<tr{% if detail %} class="clickable" data-href="{{ detail }}"{% endif %}>
+<td>{{ r.rank or '-' }}</td>
+<td>{% if detail %}<a style="color:var(--text)" href="{{ detail }}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}</td>
+<td>{{ r.used }}/{{ report.limit or '∞' }}</td>
+<td>{% for ms in r.parts %}
+{% if not loop.first %} + {% endif %}
+{% if r.origins and r.parts|length > 1 %}<a style="color:var(--accent)" href="{{ session_link(r.origins[loop.index0]) }}">{{ ms|lap_time }}</a>{% else %}{{ ms|lap_time }}{% endif %}
+{% endfor %}</td><td><strong>{{ r.score|lap_time }}</strong></td></tr>{% endfor %}</tbody>
+</table></div>
+{% endfor %}
+{% endfor %}
+{% endfor %}
+{% endif %}
+</section>
+{% endblock %}
+{% macro session_link(origin) -%}
+{{ url_for('session_detail',session_id=origin.session,entry=origin.entry,lap=origin.lap|default(none),_anchor='entry-' ~ origin.entry) }}
+{%- endmacro %}

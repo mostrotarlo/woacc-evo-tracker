@@ -6,7 +6,7 @@ from pathlib import Path
 from time import monotonic
 from typing import Any, Dict, Iterable, Optional
 from .server_process import LIVE_STATE_SECONDS, server_process_status
-from .evo_presence import read_presence
+from .evo_presence import EMPTY, compact_car_id, read_presence
 
 
 LOG_PREFIX_RE = re.compile(r"^\[(?P<ts>[^\]]+)\]\s+\[[^\]]+\]\s+\[[^\]]+\]\s?(?P<msg>.*)$")
@@ -25,7 +25,7 @@ SPLIT_RE = re.compile(r"On Split start .*? id (?P<split_id>\d+) splittime (?P<ti
 INVALID_PIT_RE = re.compile(r"invalid pit id (?P<car_id>\S+)", re.IGNORECASE)
 TELEPORT_RE = re.compile(r"Teleporting (?P<car_id>\S+)", re.IGNORECASE)
 SESSION_START_RE = re.compile(r"(?:TimeAttackRemote|RaceRemote|QualifyingRemote)\s+.+\s+created", re.IGNORECASE)
-SESSION_RESET_RE = re.compile(r"END_SESSION|OnExitGamemode|chaging GameMode", re.IGNORECASE)
+SESSION_RESET_RE = re.compile(r"^END_SESSION\s*$|\bOnExitGamemode\b|\bcha(?:n)?ging GameMode\b", re.IGNORECASE)
 MAX_WEATHER_MATCH_SECONDS = 12 * 60 * 60
 LIVE_TAIL_BYTES = 512 * 1024
 LIVE_STATUS_TAIL_BYTES = 64 * 1024
@@ -284,12 +284,21 @@ def _expire_live_state(status, now=None):
 
 
 def read_live_server_status(source: Dict[str, Any], now: Optional[datetime] = None, include_details: bool = True) -> Dict[str, Any]:
+    return _read_live_server_state(source, now, include_details)[0]
+
+
+def _read_live_server_state(source, now=None, include_details=True):
     runtime = server_process_status(dict(source, sim="evo"))
     cache_key = _source_cache_key("status", source, "details" if include_details else "light")
     cached = _cache_get(cache_key)
-    if cached is not None and cached.get("process_started_at") == runtime.get("process_started_at"):
-        cached.update(runtime)
-        return _expire_live_state(cached, now)
+    if cached is not None and cached["status"].get("process_started_at") == runtime.get("process_started_at"):
+        cached["status"].update(runtime)
+        return _expire_live_state(cached["status"], now), cached["presence"]
+
+    def cache_status(status, presence=None):
+        status = _expire_live_state(status, now)
+        _cache_set(cache_key, {"status": status, "presence": presence})
+        return status, presence
 
     log_path = (source.get("server_log_path") or "").strip()
     path = Path(log_path) if log_path else None
@@ -306,11 +315,11 @@ def read_live_server_status(source: Dict[str, Any], now: Optional[datetime] = No
     }
     status.update(runtime)
     if not path or not path.exists() or not path.is_file():
-        return _cache_set(cache_key, status)
+        return cache_status(status)
 
     lines = _tail_lines(path, LIVE_TAIL_BYTES if include_details else LIVE_STATUS_TAIL_BYTES)
     if not lines:
-        return _cache_set(cache_key, status)
+        return cache_status(status)
 
     last_ts: Optional[datetime] = None
     latest_players: Optional[int] = None
@@ -349,12 +358,14 @@ def read_live_server_status(source: Dict[str, Any], now: Optional[datetime] = No
             status["server_name"] = weather.get("server_name") or status["server_name"]
             status["session_type"] = weather.get("session_type") or ""
 
-    confirmed_players, confirmed_at = read_presence(path, runtime, _line_parts, _parse_ts)
-    confirmed_ts = _parse_ts(confirmed_at)
+    presence = read_presence(path, runtime, _line_parts, _parse_ts)
+    confirmed_ts = _parse_ts(presence.last_event)
     if confirmed_ts and (last_count_ts is None or confirmed_ts >= last_count_ts):
-        latest_players = confirmed_players
+        latest_players = presence.count
         last_count_ts = confirmed_ts
         last_state_ts = max(confirmed_ts, last_state_ts) if last_state_ts else confirmed_ts
+    else:
+        presence = None
     if latest_players is not None:
         status["players_online"] = latest_players
         if last_count_ts:
@@ -363,7 +374,7 @@ def read_live_server_status(source: Dict[str, Any], now: Optional[datetime] = No
         status["last_log_at"] = last_ts.isoformat(timespec="seconds")
     if last_state_ts:
         status["last_state_at"] = last_state_ts.isoformat(timespec="seconds")
-    return _cache_set(cache_key, _expire_live_state(status, now))
+    return cache_status(status, presence)
 
 
 def is_live_leaderboard_enabled(source: Dict[str, Any]) -> bool:
@@ -406,10 +417,6 @@ def _clean_live_car_name(value: str) -> str:
     return text.replace("_", " ").strip()
 
 
-def _compact_car_id(value: str) -> str:
-    return (value or "").replace("-", "").strip().lower()
-
-
 def _find_lap_splits(split_events: list[tuple[int, int]], lap_time_ms: int) -> tuple[Optional[int], Optional[int], Optional[int]]:
     for end_idx in range(len(split_events) - 1, -1, -1):
         if split_events[end_idx][0] != 2:
@@ -428,25 +435,34 @@ def _find_lap_splits(split_events: list[tuple[int, int]], lap_time_ms: int) -> t
     return None, None, None
 
 
-def _current_online_car_ids(lines: Iterable[str]) -> tuple[set[str], bool]:
+def _legacy_car_connection_states(lines: Iterable[str], started: Optional[float] = None) -> tuple[set[str], set[str]]:
     online: set[str] = set()
-    compact_to_car: Dict[str, str] = {}
+    offline: set[str] = set()
     steam_to_car: Dict[str, str] = {}
-    has_driver_state = False
+
+    def arrive(car_id: str) -> None:
+        online.add(car_id)
+        offline.discard(car_id)
+
+    def depart(car_id: str) -> None:
+        online.discard(car_id)
+        offline.add(car_id)
+
     for line in lines:
-        _, msg = _line_parts(line)
+        ts, msg = _line_parts(line)
+        if started:
+            stamp = _parse_ts(ts)
+            if stamp is None or stamp.timestamp() < started:
+                continue
         connect_match = CONNECT_RE.search(msg)
         if connect_match:
-            car_id = connect_match.group("car_id")
+            car_id = compact_car_id(connect_match.group("car_id"))
             steam_to_car[connect_match.group("steam_id")] = car_id
-            online.add(car_id)
-            compact_to_car[_compact_car_id(car_id)] = car_id
-            has_driver_state = True
+            arrive(car_id)
             continue
 
         disconnect_match = DISCONNECT_RE.search(msg)
         if disconnect_match:
-            has_driver_state = True
             car_id = (
                 disconnect_match.group("car_id")
                 or disconnect_match.group("car_id2")
@@ -455,41 +471,15 @@ def _current_online_car_ids(lines: Iterable[str]) -> tuple[set[str], bool]:
                 or steam_to_car.get(disconnect_match.group("steam_id") or "")
             )
             if car_id:
-                car_id = compact_to_car.get(_compact_car_id(car_id), car_id)
-                online.discard(car_id)
+                depart(compact_car_id(car_id))
             continue
 
         players_match = PLAYERS_RE.search(msg)
-        if players_match:
-            try:
-                if int(players_match.group("count")) == 0:
-                    online.clear()
-                    steam_to_car.clear()
-                    has_driver_state = True
-            except ValueError:
-                pass
-    return online, has_driver_state
-
-
-def _car_activity_ids(lines: Iterable[str]) -> set[str]:
-    active: set[str] = set()
-    for line in lines:
-        _, msg = _line_parts(line)
-        for pattern, groups in (
-            (CONNECT_RE, ("car_id",)),
-            (NEW_LAP_RE, ("car_id",)),
-            (INVALID_PIT_RE, ("car_id",)),
-            (TELEPORT_RE, ("car_id",)),
-        ):
-            match = pattern.search(msg)
-            if not match:
-                continue
-            for group in groups:
-                car_id = match.group(group)
-                if car_id:
-                    active.add(car_id)
-            break
-    return active
+        if EMPTY.search(msg) or (players_match and int(players_match["count"]) == 0):
+            offline.update(online)
+            online.clear()
+            steam_to_car.clear()
+    return online, offline
 
 
 def _active_session_start_index(lines: list[str]) -> int:
@@ -513,16 +503,19 @@ def _active_session_start_index(lines: list[str]) -> int:
 
 
 def read_live_server_leaderboard(source: Dict[str, Any]) -> Dict[str, Any]:
-    status = read_live_server_status(source)
+    status, presence = _read_live_server_state(source)
     cache_key = _source_cache_key("leaderboard", source)
     cached = _cache_get(cache_key)
-    if cached is not None:
-        cached["status"] = status
-        if not status["is_online"] or not status.get("has_fresh_state") or not status["players_online"]:
-            cached["entries"] = []
-            for key in ("online_entries", "offline_entries", "unknown_entries"):
-                cached[key] = 0
-        return cached
+    status_keys = ("is_online", "has_fresh_state", "players_online", "process_started_at", "session_type")
+    if cached is not None and presence == cached["presence"]:
+        result = cached["result"]
+        if all(status.get(key) == result["status"].get(key) for key in status_keys):
+            result["status"] = status
+            return result
+
+    def cache_result(result):
+        _cache_set(cache_key, {"result": result, "presence": presence})
+        return result
 
     result: Dict[str, Any] = {
         "status": status,
@@ -533,14 +526,14 @@ def read_live_server_leaderboard(source: Dict[str, Any]) -> Dict[str, Any]:
     log_path = (source.get("server_log_path") or "").strip()
     path = Path(log_path) if log_path else None
     if not path or not path.exists() or not path.is_file():
-        return _cache_set(cache_key, result)
+        return cache_result(result)
 
     session_type = str(status.get("session_type") or "").strip().upper()
     if session_type in {"RACE", "R"}:
         result["race_pending"] = True
-        return _cache_set(cache_key, result)
+        return cache_result(result)
     if not status.get("has_fresh_state") or int(status.get("players_online") or 0) <= 0:
-        return _cache_set(cache_key, result)
+        return cache_result(result)
 
     raw_lines = _tail_lines(path, max_bytes=max(LIVE_TAIL_BYTES * 4, 2 * 1024 * 1024))
     car_names: Dict[str, str] = {}
@@ -559,23 +552,12 @@ def read_live_server_leaderboard(source: Dict[str, Any]) -> Dict[str, Any]:
 
     active_start_index = _active_session_start_index(raw_lines)
     lines = raw_lines[active_start_index:]
-    current_online, online_state_known = _current_online_car_ids(lines)
-    players_online_count = int(status.get("players_online") or 0)
-    latest_player_count_index = -1
-    for index, line in enumerate(lines):
-        _, msg = _line_parts(line)
-        if PLAYERS_RE.search(msg):
-            latest_player_count_index = index
-
-    inferred_online: set[str] = set()
-    inferred_online_mode = False
-    if players_online_count > 0 and len(current_online) > players_online_count:
-        inferred_online = _car_activity_ids(lines[latest_player_count_index + 1:])
-        if len(inferred_online) > players_online_count:
-            inferred_online.clear()
-        inferred_online_mode = bool(inferred_online)
-        current_online = inferred_online
-        online_state_known = inferred_online_mode
+    if presence is not None:
+        current_online, confirmed_offline = presence.online_cars, presence.offline_cars
+    else:
+        current_online, confirmed_offline = _legacy_car_connection_states(raw_lines, status.get("process_started_at"))
+        if len(current_online) > status["players_online"]:
+            current_online.clear()
     laps_by_car: Dict[str, list[Dict[str, Any]]] = {}
     split_events: list[tuple[int, int]] = []
 
@@ -630,8 +612,9 @@ def read_live_server_leaderboard(source: Dict[str, Any]) -> Dict[str, Any]:
     for car_id, laps in laps_by_car.items():
         candidate_laps = [lap for lap in laps if lap["validity"] != "invalid_known"]
         best = min((lap["lap_time_ms"] for lap in candidate_laps), default=None)
-        is_online = online_state_known and car_id in current_online
-        online_state = "online" if is_online else ("unknown" if inferred_online_mode else ("offline" if online_state_known else "unknown"))
+        compact_id = compact_car_id(car_id)
+        is_online = compact_id in current_online
+        online_state = "online" if is_online else ("offline" if compact_id in confirmed_offline else "unknown")
         entries.append({
             "car_id": car_id,
             "driver": car_names.get(car_id) or car_id,
@@ -659,7 +642,7 @@ def read_live_server_leaderboard(source: Dict[str, Any]) -> Dict[str, Any]:
     result["online_entries"] = sum(1 for item in entries if item.get("is_online"))
     result["offline_entries"] = sum(1 for item in entries if item.get("online_state") == "offline")
     result["unknown_entries"] = sum(1 for item in entries if item.get("online_state") == "unknown")
-    return _cache_set(cache_key, result)
+    return cache_result(result)
 
 
 def find_session_weather(

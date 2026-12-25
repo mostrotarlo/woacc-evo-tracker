@@ -1,8 +1,10 @@
+import json
 import socket
 import sys
 import threading
 import queue
 import webbrowser
+from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
 import tkinter as tk
@@ -31,8 +33,11 @@ class TrackerDesktop:
         self.root.title(f"WOACC Tracker v{__version__}")
         self.root.geometry("1150x760")
         self.cfg = load_config()
+        self._saved_settings = deepcopy(self.cfg)
+        self._settings_revision = 0
+        self._service_restart_required = False
         if sync_managed_sources(self.cfg):
-            save_config(self.cfg)
+            self._persist_settings()
         self._sync_windows_autostart(bool(self.cfg.get("auto_start_tracker", False)))
         self.languages = available_languages()
         self.lang = (self.cfg.get("language") or DEFAULT_LANGUAGE).lower()
@@ -77,7 +82,7 @@ class TrackerDesktop:
             return
         self.lang = new_lang
         self.cfg["language"] = new_lang
-        save_config(self.cfg)
+        self._persist_settings()
         self.vocab = load_vocabulary(new_lang)
         self._build_ui()
         self._load_sources_to_tree()
@@ -104,7 +109,17 @@ class TrackerDesktop:
 
         # Native Windows notebook tabs ignore background colors.
         ttk.Style(self.root).layout("Tracker.TNotebook.Tab", [])
-        tab_bar = tk.Frame(self.root, background="#eef1f4")
+        self._restart_banner = tk.Frame(self.root, background="#fff2cd")
+        self._restart_button = ttk.Button(
+            self._restart_banner, text=self._t("desktop_service_restart", "Restart service"),
+            command=lambda: self._service_action("restart"),
+        )
+        self._restart_button.pack(side="right", padx=8, pady=5)
+        tk.Label(
+            self._restart_banner, background="#fff2cd", foreground="#614500", anchor="w",
+            text=self._t("desktop_service_restart_required", "Settings saved. Restart the Windows service to apply them."),
+        ).pack(side="left", fill="x", expand=True, padx=8, pady=5)
+        tab_bar = self._tab_bar = tk.Frame(self.root, background="#eef1f4")
         tab_bar.pack(fill="x", padx=10, pady=(8, 0))
         nb = ttk.Notebook(self.root, style="Tracker.TNotebook")
         nb.pack(fill="both", expand=True, padx=10, pady=8)
@@ -120,6 +135,8 @@ class TrackerDesktop:
         nb.add(self.tab_sources, text=self._t("desktop_tab_sources", "Monitored folders"))
         nb.add(self.tab_theme, text=self._t("desktop_tab_theme", "Web theme"))
         nb.add(self.tab_logs, text=self._t("logs", "Logs"))
+        from .competition import Competition
+        self.competition = Competition(self, nb)
 
         selected_tab = tk.IntVar(value=0)
         tab_colors = (
@@ -129,6 +146,8 @@ class TrackerDesktop:
             ("#e0eef5", "#235e78"),
             ("#eee3f5", "#704785"),
             ("#e5e8ec", "#45515f"),
+            ("#fff2cd", "#795600"),
+            ("#d5f3f0", "#16635e"),
         )
         tab_buttons = []
         for index, (background, accent) in enumerate(tab_colors):
@@ -164,6 +183,7 @@ class TrackerDesktop:
         self._build_sources_tab()
         self._build_theme_tab()
         self._build_logs_tab()
+        self._refresh_restart_banner()
 
     def _build_main_tab(self):
         frm = self.tab_main
@@ -279,59 +299,23 @@ class TrackerDesktop:
             command=self.setup_discord_source
         ).pack(side="left", padx=4)
 
-        ttk.Button(
-            top,
-            text=self._t("desktop_weekly_recap_toggle", "📊 Weekly recap ON/OFF"),
-            command=self.toggle_weekly_recap
-        ).pack(side="left", padx=4)
-
-        ttk.Button(
-            top,
-            text=self._t("desktop_weekly_recap_webhook", "Webhook Recap"),
-            command=self.configure_weekly_recap_webhook
-        ).pack(side="left", padx=4)
-
-        self.weekly_recap_status_var = tk.StringVar(value="")
-        ttk.Label(top, textvariable=self.weekly_recap_status_var, font=("Segoe UI", 10, "bold")).pack(side="left", padx=12)
+        ttk.Button(top,text=self._t("community_manage","Community records"),
+                   command=self.manage_community_records).pack(side="left",padx=4)
+        self.weekly_recap_status_var = tk.StringVar()
         self._update_weekly_recap_status()
+        self.source_events = tk.StringVar()
+        status = ttk.Frame(self.tab_sources)
+        status.pack(side="bottom",fill="x",pady=(6,0))
+        ttk.Label(status,textvariable=self.weekly_recap_status_var).pack(side="right")
+        ttk.Label(status,textvariable=self.source_events,wraplength=680).pack(side="left")
+        from .source_table import SourceTable
+        self.sources_tree = SourceTable(self.tab_sources,self._t)
+        self.sources_tree.bind("<<TreeviewSelect>>",self._show_source_events)
 
-
-        self.sources_tree = ttk.Treeview(
-            self.tab_sources,
-            columns=(
-                "enabled",
-                "record",
-                "session",
-                "license",
-                "live",
-                "sim",
-                "name",
-                "path",
-                "server_log",
-                "announce",
-                "webhook"
-            ),
-            show="headings",
-            height=18
-        )
-
-        for col,label,width in [
-            ("enabled", self._t("desktop_enabled", "Enabled"), 70),
-            ("record", self._t("records", "Records"), 80),
-            ("session", self._t("sessions", "Sessions"), 80),
-            ("license", self._t("licenses", "Licenses"), 80),
-            ("live", self._t("live_leaderboard", "Live leaderboard"), 120),
-            ("sim", "Sim", 55),
-            ("name", self._t("desktop_name", "Name"), 180),
-            ("path", self._t("desktop_path", "Path"), 360),
-            ("server_log", self._t("desktop_server_log", "Server log"), 120),
-            ("announce", self._t("desktop_announce_name", "Announcement name"), 180),
-            ("webhook", self._t("desktop_webhook", "Webhook"), 110),
-        ]:
-            self.sources_tree.heading(col,text=label)
-            self.sources_tree.column(col,width=width)
-
-        self.sources_tree.pack(fill="both", expand=True)
+    def _show_source_events(self, event=None):
+        selection = self.sources_tree.selection()
+        names = self.sources_tree.rows[selection[0]]["prequal"] if selection else ""
+        self.source_events.set(f"{self._t('prequal','Prequalifying')}: {names}" if names else "")
 
     def _build_sim_tab(self, frame, sim: str):
         key = "evo_manager_path" if sim == "evo" else "accweb_path"
@@ -361,37 +345,34 @@ class TrackerDesktop:
         self.cfg["evo_manager_path"] = self.evo_manager_var.get().strip()
         self.cfg["accweb_path"] = self.accweb_var.get().strip()
         if sync_managed_sources(self.cfg):
-            save_config(self.cfg)
+            self._persist_settings()
             self._load_sources_to_tree()
         self._log("Managed servers synchronized")
 
     def _refresh_managed_sources(self):
         if sync_managed_sources(self.cfg):
-            save_config(self.cfg)
+            self._persist_settings()
             self._load_sources_to_tree()
         self.root.after(15000, self._refresh_managed_sources)
 
     def _build_theme_tab(self):
+        from tkinter import colorchooser
+        from .core.config import DEFAULT_CONFIG
+
+        defaults = DEFAULT_CONFIG["theme"].copy()
+        defaults["community_color"] = defaults["text"]
         theme = self.cfg.get("theme", {})
-        self.theme_vars = {}
-
-        color_presets = [
-            "",
-            "#0b0f14",
-            "#141b24",
-            "#101720",
-            "#263241",
-            "#e8eef6",
-            "#93a4b8",
-            "#2fd17c",
-            "#ff5c5c",
-            "#f7c948",
-            "#e10600",
-            "#0099ff",
-            "#ffffff",
-            "#000000"
-        ]
-
+        tab = self.tab_theme
+        t = self._t
+        self.theme_vars = values = {
+            k: tk.StringVar(tab, value=theme.get(k) or v) for k, v in defaults.items()
+        }
+        if not theme.get("community_color"):
+            values["community_color"].set(values["text"].get())
+        tab.columnconfigure(1, weight=1)
+        tab.rowconfigure(1, weight=1)
+        typography = ttk.Frame(tab)
+        typography.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 10))
         font_presets = [
             "Segoe UI, Arial, sans-serif",
             "Arial, sans-serif",
@@ -401,48 +382,175 @@ class TrackerDesktop:
             "Roboto, Arial, sans-serif"
         ]
 
+        ttk.Label(typography, text=t("desktop_font", "Font")).pack(side="left")
+        ttk.Combobox(typography, textvariable=values["font_family"], values=font_presets,
+                     width=32).pack(side="left", padx=(8, 20))
+        ttk.Label(typography, text=t("desktop_font_size", "Font size")).pack(side="left")
+        ttk.Spinbox(typography, from_=8, to=48, width=5, textvariable=values["font_size"]).pack(side="left", padx=8)
+        ttk.Label(typography, text="px").pack(side="left")
+        community_label = t("desktop_community_name", "Community name")
+        ttk.Separator(typography, orient="vertical").pack(side="left", fill="y", padx=18)
+        ttk.Label(typography, text=community_label).pack(side="left")
+        ttk.Spinbox(typography, from_=12, to=72, width=5, textvariable=values["community_size"]).pack(side="left", padx=8)
+        ttk.Label(typography, text="px").pack(side="left")
+
+        palette = ttk.LabelFrame(tab, text=t("theme_colors", "Colors"), padding=12)
+        palette.grid(row=1, column=0, sticky="ns", padx=(0, 14))
+        preview = ttk.LabelFrame(tab, text=t("theme_preview", "Preview"), padding=8)
+        preview.grid(row=1, column=1, sticky="nsew")
         fields = [
-            ("font_family", self._t("desktop_font", "Font"), "font"),
-            ("font_size", self._t("desktop_font_size", "Font size"), "number"),
-            ("background", self._t("desktop_background", "Background"), "color"),
-            ("card", self._t("desktop_card", "Card"), "color"),
-            ("card2", self._t("desktop_secondary_card", "Secondary card"), "color"),
-            ("line", self._t("desktop_lines", "Lines"), "color"),
-            ("text", self._t("desktop_text", "Text"), "color"),
-            ("muted", self._t("desktop_muted_text", "Secondary text"), "color"),
-            ("accent", self._t("desktop_accent", "Accent"), "color"),
-            ("danger", self._t("desktop_error", "Error"), "color"),
-            ("warn", self._t("desktop_warning", "Warning"), "color"),
+            ("background", self._t("desktop_background", "Background")),
+            ("card", self._t("desktop_card", "Card")),
+            ("card2", self._t("desktop_secondary_card", "Secondary card")),
+            ("line", self._t("desktop_lines", "Lines")),
+            ("text", self._t("desktop_text", "Text")),
+            ("muted", self._t("desktop_muted_text", "Secondary text")),
+            ("accent", self._t("desktop_accent", "Accent")),
+            ("danger", self._t("desktop_error", "Error")),
+            ("warn", self._t("desktop_warning", "Warning")),
         ]
 
-        frame = ttk.LabelFrame(self.tab_theme, text=self._t("desktop_web_appearance", "Web App appearance"), padding=12)
-        frame.pack(fill="x")
+        def rgb(key):
+            try:
+                channels = tab.winfo_rgb(values[key].get())
+            except tk.TclError:
+                channels = tab.winfo_rgb(defaults[key])
+            return tuple(c // 257 for c in channels)
 
-        for i, (key, label, kind) in enumerate(fields):
-            var = tk.StringVar(value=str(theme.get(key, "")))
-            self.theme_vars[key] = var
+        def choose(key, title):
+            _, color = colorchooser.askcolor(rgb(key), parent=tab, title=title)
+            if color:
+                values[key].set(color)
 
-            ttk.Label(frame, text=label).grid(row=i, column=0, sticky="w", pady=4)
+        swatches = {}
+        row = 0
+        for key, label in fields:
+            if key in ("text", "accent"):
+                ttk.Separator(palette).grid(row=row, columnspan=2, sticky="ew", pady=6)
+                row += 1
+            ttk.Label(palette, text=label).grid(row=row, column=0, sticky="w", padx=(0, 18))
+            button = tk.Button(palette, width=21, cursor="hand2", relief="solid", bd=1, pady=4,
+                               command=lambda k=key, title=label: choose(k, title))
+            button.grid(row=row, column=1, pady=3)
+            swatches[key] = button
+            row += 1
 
-            if kind == "color":
-                combo = ttk.Combobox(frame, textvariable=var, values=color_presets, width=40)
-                combo.grid(row=i, column=1, sticky="w", pady=4, padx=8)
-                ttk.Label(frame, text=self._t("desktop_list_or_hex", "List or manual HEX")).grid(row=i, column=2, sticky="w")
+        title_button = tk.Button(typography, width=21, cursor="hand2", relief="solid", bd=1, pady=4,
+                                 command=lambda: choose("community_color", community_label))
+        title_button.pack(side="left", padx=10)
+        swatches["community_color"] = title_button
+        positions = ("left","center","right")
+        if values["community_align"].get() not in positions:
+            values["community_align"].set("left")
+        placement = ttk.Combobox(typography,state="readonly",width=11,
+                                 values=[t("align_"+p) for p in positions])
+        placement.pack(side="left")
+        placement.current(positions.index(values["community_align"].get()))
+        placement.bind("<<ComboboxSelected>>",lambda _:values["community_align"].set(positions[placement.current()]))
+        canvas = tk.Canvas(preview, width=1, height=1, highlightthickness=0)
+        scroll = ttk.Scrollbar(preview,command=canvas.yview)
+        scroll.pack(side="right",fill="y")
+        canvas.configure(yscrollcommand=scroll.set)
+        canvas.bind("<MouseWheel>",lambda e:canvas.yview_scroll(-int(e.delta/120),"units"))
+        canvas.pack(fill="both", expand=True)
 
-            elif kind == "font":
-                combo = ttk.Combobox(frame, textvariable=var, values=font_presets, width=40)
-                combo.grid(row=i, column=1, sticky="w", pady=4, padx=8)
-                ttk.Label(frame, text=self._t("desktop_list_or_font", "List or manual font")).grid(row=i, column=2, sticky="w")
+        def refresh(*_):
+            for key, button in swatches.items():
+                r, g, b = rgb(key)
+                color = f"#{r:02x}{g:02x}{b:02x}"
+                ink = "black" if 299*r + 587*g + 114*b >= 140000 else "white"
+                button.configure(bg=color, activebackground=color, fg=ink, activeforeground=ink,
+                                 text=f"RGB   {r}   {g}   {b}")
+            draw()
 
-            else:
-                ttk.Entry(frame, textvariable=var, width=42).grid(row=i, column=1, sticky="w", pady=4, padx=8)
+        def draw(event=None):
+            c = {key: button.cget("background") for key, button in swatches.items()}
+            family = values["font_family"].get().split(",")[0].strip(" '\"") or "Segoe UI"
+            try:
+                size = max(8, min(48, int(values["font_size"].get())))
+            except ValueError:
+                size = defaults["font_size"]
+            w, h = canvas.winfo_width(), canvas.winfo_height()
+            canvas.delete("all")
+            canvas.configure(bg=c["background"])
+            if w < 220 or h < 190:
+                return
+            size = max(9,min(round(size*.85), w//42, h//27))
+            sim = self.mode_var.get() if self.mode_var.get() in ("acc","evo") else self.default_sim_var.get()
+            samples = [src["name"] for src in self.cfg.get("sources", [])
+                       if src.get("sim","evo")==sim and src.get("enabled",True) and src.get("name")]
+            samples.extend(["Free Practice","Race Weekend"])
 
-        ttk.Button(frame, text=self._t("desktop_save_theme", "Save theme"), command=self.save_settings).grid(
-            row=len(fields),
-            column=1,
-            sticky="w",
-            pady=10
-        )
+            def label(x,y,text,color="text",bold=False,anchor="w",limit=None):
+                item = canvas.create_text(x,y,text=text,fill=c[color],anchor=anchor,
+                                          font=(family,-size,"bold" if bold else "normal"))
+                if limit:
+                    while len(text)>1 and canvas.bbox(item)[2]-canvas.bbox(item)[0]>limit:
+                        text = text[:-1]
+                        canvas.itemconfigure(item,text=text+"…")
+
+            def box(x,y,right,bottom,bg="card"):
+                canvas.create_rectangle(x,y,right,bottom,fill=c[bg],outline=c["line"])
+
+            box(0,0,w,2.6*size,"card2")
+            label(15,1.3*size,"WOACC Tracker","accent",True)
+            if w>560:
+                label(w/2,1.3*size,"    ".join(t(k) for k in ("home","servers","sessions","leaderboard")),
+                      "muted",anchor="center",limit=w-330)
+            label(w-15,1.3*size,"EVO   /   ACC","muted",anchor="e")
+            try:
+                title_size = max(12,min(72,int(values["community_size"].get())))
+            except ValueError:
+                title_size = defaults["community_size"]
+            align = values["community_align"].get()
+            x,anchor = {"left":(16,"nw"),"center":(w/2,"n"),"right":(w-16,"ne")}[align]
+            title = canvas.create_text(x,2.6*size+10,anchor=anchor,width=w-32,justify=align,
+                                       text=self.community_var.get().strip() or "WOACC Tracker",
+                                       fill=c["community_color"],font=(family,-title_size,"bold"))
+            y = canvas.bbox(title)[3]+size
+            label(16,y,t("acc_results_dashboard" if sim=="acc" else "evo_results_dashboard"),"muted",limit=w-32)
+            summary = "      ".join(f"{t(k)}: {v}" for k,v in (("detected_servers",2),("imported_sessions",32),("tracks",2),("last_session","18:24")))
+            label(16,y+2*size,summary,limit=w-32)
+            y += 3.3*size
+            tracks = ("Spa-Francorchamps","Monza")
+            box(10,y,w-10,y+8*size)
+            label(22,y+1.4*size,t("available_servers"),bold=True,limit=w-140)
+            label(w-22,y+1.4*size,t("view_all"),"accent",anchor="e")
+            for i in range(2):
+                x = 20+i*(w-30)/2
+                width = (w-50)/2
+                box(x,y+2.6*size,x+width,y+7.3*size,"card2")
+                label(x+9,y+3.9*size,samples[i],bold=True,limit=width-18)
+                label(x+9,y+5.9*size,tracks[i],"accent",True,limit=width-18)
+            y += 9*size
+            box(10,y,w-10,y+8.5*size)
+            label(22,y+1.4*size,t("latest_sessions"),bold=True,limit=w-140)
+            label(w-22,y+1.4*size,t("view_all"),"accent",anchor="e")
+            for i,row in enumerate([(t("date"),t("server"),t("track"),t("best_lap")),
+                                    ("18:24",samples[0],tracks[0],"2:17.364"),
+                                    ("17:52",samples[1],tracks[1],"1:47.280")]):
+                baseline = y+(3.4+i*1.9)*size
+                canvas.create_line(22,baseline+size,w-22,baseline+size,fill=c["line"])
+                for text,pos,width in zip(row,(0,.15,.54,.81),(.15,.39,.27,.19)):
+                    label(22+pos*(w-44),baseline,text,"muted" if not i else "text",not i,limit=width*(w-44)-6)
+            canvas.configure(scrollregion=canvas.bbox("all"))
+
+        def restore():
+            placement.current(0)
+            for key, var in values.items():
+                var.set(defaults[key])
+
+        for var in values.values():
+            var.trace_add("write", refresh)
+        self.community_var.trace_add("write", refresh)
+        self.default_sim_var.trace_add("write", refresh)
+        self.mode_var.trace_add("write", refresh)
+        canvas.bind("<Configure>", draw)
+        refresh()
+        actions = ttk.Frame(tab)
+        actions.grid(row=2, columnspan=2, sticky="ew", pady=(10, 0))
+        ttk.Button(actions, text=t("theme_defaults", "Restore defaults"), command=restore).pack(side="left")
+        ttk.Button(actions, text=t("desktop_save_theme", "Save theme"), command=self.save_settings).pack(side="right")
 
         
     def _build_logs_tab(self):
@@ -457,30 +565,20 @@ class TrackerDesktop:
         self.log_text.see("end")
 
     def _load_sources_to_tree(self):
-        self.sources_tree.delete(*self.sources_tree.get_children())
+        self.sources_tree.clear()
+        self.source_events.set("")
+        events = {}
+        for sim,raw in self.db.query("SELECT sim,settings FROM prequal_events WHERE enabled=1 ORDER BY id DESC"):
+            event = json.loads(raw)
+            for sid in event["sources"]:
+                events.setdefault((sim,sid),[]).append(event["name"])
+        paths = {(sim,Path(path)):names for sid,sim,path in self.db.query("SELECT id,sim,path FROM import_sources")
+                 if (names:=events.get((sim,sid)))} if events else {}
 
         for idx, src in enumerate(self.cfg.get("sources", [])):
 
-            webhook = self._t("desktop_set", "Set") if src.get("discord_webhook_url") else "—"
-
-            self.sources_tree.insert(
-                "",
-                "end",
-                iid=str(idx),
-                values=(
-                    self._t("yes", "Yes") if src.get("enabled",True) else self._t("no", "No"),
-                    self._t("yes", "Yes") if src.get("announce_records") else self._t("no", "No"),
-                    self._t("yes", "Yes") if src.get("session_notify_enabled") else self._t("no", "No"),
-                    self._t("yes", "Yes") if src.get("license_enabled") else self._t("no", "No"),
-                    self._t("yes", "Yes") if is_live_leaderboard_enabled(src) else self._t("no", "No"),
-                    (src.get("sim") or "evo").upper(),
-                    src.get("name",""),
-                    src.get("path",""),
-                    self._t("desktop_set", "Set") if src.get("server_log_path") else self._t("no", "No"),
-                    src.get("announce_name",""),
-                    webhook
-                )
-            )
+            names = paths.get((src.get("sim") or "evo",Path(src.get("path","")).resolve()),[]) if paths else []
+            self.sources_tree.add(idx,src,names,is_live_leaderboard_enabled(src))
 
     def save_settings(self):
         self.cfg["tracker_mode"] = self.mode_var.get() if self.mode_var.get() in {"evo", "acc", "both"} else "evo"
@@ -503,13 +601,19 @@ class TrackerDesktop:
         self.cfg.setdefault("theme", {})
         for k, v in self.theme_vars.items():
             val = v.get().strip()
+            if k == "community_size":
+                try:
+                    val = max(12, min(72, int(val)))
+                except ValueError:
+                    val = 34
+                v.set(str(val))
             self.cfg["theme"][k] = int(val) if k == "font_size" and val.isdigit() else val
         if self.password_var.get():
             self.cfg["password_hash"] = hash_password(self.password_var.get())
             self.password_var.set("")
         if self.cfg["password_enabled"] and not self.cfg.get("password_hash"):
             messagebox.showwarning(self._t("desktop_missing_password", "Missing password"), self._t("desktop_missing_password_detail", "You enabled password protection, but no password is set."))
-        save_config(self.cfg)
+        self._persist_settings()
         self._update_urls()
         self._log(self._t("desktop_settings_saved", "Settings saved"))
 
@@ -548,7 +652,7 @@ class TrackerDesktop:
         enabled = bool(self.auto_start_tracker_var.get())
         self.cfg["auto_start_tracker"] = enabled
         self._sync_windows_autostart(enabled)
-        save_config(self.cfg)
+        self._persist_settings(notify_service=False)
         self._log(self._t("desktop_settings_saved", "Settings saved"))
 
     def add_source(self, sim="evo"):
@@ -609,7 +713,7 @@ class TrackerDesktop:
             "license_levels": []
         })
 
-        save_config(self.cfg)
+        self._persist_settings()
         self._load_sources_to_tree()
 
     def set_source_server_log(self):
@@ -632,7 +736,7 @@ class TrackerDesktop:
         if not path:
             return
         self.cfg["sources"][idx]["server_log_path"] = path
-        save_config(self.cfg)
+        self._persist_settings()
         self._load_sources_to_tree()
         self._log(self._t("desktop_server_log_saved", "Server log saved"))
 
@@ -722,7 +826,7 @@ class TrackerDesktop:
         if name:
             src["name"] = name
             src.setdefault("announce_name", name)
-            save_config(self.cfg)
+            self._persist_settings()
             self._load_sources_to_tree()
 
     def remove_source(self):
@@ -730,14 +834,14 @@ class TrackerDesktop:
         if idx is None: return
         if messagebox.askyesno(self._t("desktop_confirm", "Confirm"), self._t("desktop_remove_source_confirm", "Remove selected source?")):
             self.cfg["sources"].pop(idx)
-            save_config(self.cfg)
+            self._persist_settings()
             self._load_sources_to_tree()
 
     def toggle_source(self):
         idx = self._selected_source_index()
         if idx is None: return
         self.cfg["sources"][idx]["enabled"] = not self.cfg["sources"][idx].get("enabled", True)
-        save_config(self.cfg)
+        self._persist_settings()
         self._load_sources_to_tree()
 
     def toggle_source_live_leaderboard(self):
@@ -757,7 +861,7 @@ class TrackerDesktop:
             )
             return
         src["live_leaderboard_enabled"] = not is_live_leaderboard_enabled(src)
-        save_config(self.cfg)
+        self._persist_settings()
         self._load_sources_to_tree()
         state = self._t("desktop_enabled", "Enabled") if is_live_leaderboard_enabled(src) else self._t("desktop_disabled", "Disabled")
         self._log(self._t("desktop_live_leaderboard_status", "Live leaderboard: {state}").format(state=state))
@@ -769,8 +873,9 @@ class TrackerDesktop:
 
 
 
-    def setup_discord_source(self):
-        idx = self._selected_source_index()
+    def setup_discord_source(self, *, license_source=None):
+        idx = (self._selected_source_index() if license_source is None else
+               next((i for i,s in enumerate(self.cfg["sources"]) if s is license_source),None))
         if idx is None:
             messagebox.showwarning(
                 self._t("desktop_no_source_selected", "No server selected"),
@@ -851,10 +956,10 @@ class TrackerDesktop:
         ttk.Radiobutton(tab_sessions, text=self._t("discord_session_mode_detailed", "Dettagliata: Q/R con Top 3, Practice semplice"), variable=session_mode, value="detailed").grid(row=3, column=1, sticky="w")
 
         # Licenses tab
-        ttk.Checkbutton(tab_license, text=self._t("discord_enable_license_mode", "Abilita modalità licenze"), variable=license_enabled).grid(row=0, column=0, sticky="w", pady=6)
-        ttk.Label(tab_license, text=self._t("discord_license_webhook", "Webhook licenze")).grid(row=1, column=0, sticky="w", pady=6)
-        ttk.Entry(tab_license, textvariable=license_webhook, width=72).grid(row=1, column=1, sticky="w", pady=6)
-        ttk.Label(tab_license, text=self._t("discord_license_threshold_count", "Numero soglie")).grid(row=2, column=0, sticky="w", pady=6)
+        ttk.Checkbutton(tab_license, text=self._t("discord_enable_license_mode", self._t("setup_enable_licenses")), variable=license_enabled).grid(row=0, column=0, sticky="w", pady=6)
+        ttk.Label(tab_license, text=self._t("discord_license_webhook", self._t("setup_license_webhook"))).grid(row=1, column=0, sticky="w", pady=6)
+        ttk.Entry(tab_license, textvariable=license_webhook, width=60, show="*").grid(row=1, column=1, sticky="w", pady=6)
+        ttk.Label(tab_license, text=self._t("discord_license_threshold_count", self._t("setup_threshold_count"))).grid(row=2, column=0, sticky="w", pady=6)
         ttk.Spinbox(tab_license, from_=1, to=3, textvariable=level_count, width=5).grid(row=2, column=1, sticky="w", pady=6)
         ttk.Label(tab_license, text=self._t("discord_license_help", "Inserisci tempi tipo 1:45.000 o 105.000. SteamID non sarà mai mostrato nella web UI.")).grid(row=3, column=0, columnspan=2, sticky="w", pady=6)
         for i in range(3):
@@ -866,14 +971,87 @@ class TrackerDesktop:
             rowf = ttk.Frame(tab_license)
             rowf.grid(row=4+i, column=1, sticky="w", pady=4)
             ttk.Entry(rowf, textvariable=nvar, width=18).pack(side="left", padx=(0, 8))
-            ttk.Label(rowf, text=self._t("time", "Tempo")).pack(side="left")
+            ttk.Label(rowf, text=self._t("time", self._t("setup_time"))).pack(side="left")
             ttk.Entry(rowf, textvariable=tvar, width=14).pack(side="left", padx=(6, 0))
         ttk.Button(tab_license, text=self._t("discord_clear_license_history", "Cancella storico licenze"), command=lambda: self._reset_source_licenses(src)).grid(row=8, column=1, sticky="w", pady=10)
 
+        game = src.get("sim") or "evo"
+        tracks = self.db.query("""SELECT DISTINCT track_name,coalesce(track_layout,'') FROM servers
+                                 WHERE sim=? ORDER BY 1,2""",(game,))
+        ttk.Label(tab_license,text=self._t("setup_track_thresholds")).grid(row=7,column=0,sticky="w")
+        profile = ttk.Combobox(tab_license,state="readonly",width=48,
+            values=[self._t("setup_server_defaults")]+[" / ".join(filter(None,r)) for r in tracks])
+        profile.grid(row=7,column=1,sticky="w")
+        profile.current(0)
+
+        def load_profile(_):
+            selected = levels
+            if profile.current()>0:
+                row = self.db.one("SELECT levels FROM license_track_levels WHERE sim=? AND track=? AND layout=?",
+                                  (game,*tracks[profile.current()-1]))
+                selected = json.loads(row[0]) if row else []
+            level_count.set(sum(bool(item.get("name")) for item in selected) or 3)
+            for i in range(3):
+                item = selected[i] if i<len(selected) else {}
+                level_name_vars[i].set(item.get("name",""))
+                level_time_vars[i].set(ms_to_edit(item.get("time_ms")) if item.get("time_ms") else "")
+
+        profile.bind("<<ComboboxSelected>>",load_profile)
+        if license_source is not None:
+            from .competition import guide
+            nb.select(tab_license)
+            win.title("Licenze - "+game.upper()+" | "+src["name"])
+            win.geometry("760x620")
+
+            def steps():
+                def control(row, col=1):
+                    return tab_license.grid_slaves(row=row,column=col)[0]
+                items = [
+                    (self._t("setup_enable_licenses"),self._t("setup_check_to_evaluate_valid_laps_here"),control(0,0)),
+                    (self._t("setup_track_thresholds"),self._t("setup_use_server_defaults_or_select_a"),profile),
+                    (self._t("setup_threshold_count"),self._t("setup_choose_1_to_3_levels_for"),control(2))]
+                try:
+                    count = max(1,min(3,level_count.get()))
+                except tk.TclError:
+                    count = 1
+                for i in range(count):
+                    name, _, time = control(4+i).winfo_children()
+                    items.extend([
+                        (self._t("guide_level")+f" {i+1}",self._t("setup_enter_a_unique_level_name_such"),name),
+                        (self._t("guide_time")+f" {i+1}",self._t("setup_enter_the_lap_limit_e_g"),time)])
+                return items + [
+                    (self._t("setup_license_webhook"),self._t("setup_optional_discord_webhook_for_license_announcements"),control(1)),
+                    (self._t("setup_save_settings"),self._t("setup_save_and_restart_the_service_if"),None)]
+            guide(nb,self._t,steps)
         buttons = ttk.Frame(win, padding=10)
         buttons.pack(fill="x")
 
         def save_discord_setup():
+            if license_source is not None and license_enabled.get():
+                try:
+                    count = level_count.get()
+                except tk.TclError:
+                    count = 0
+                if count not in (1,2,3):
+                    messagebox.showwarning("Licenze","Indica da 1 a 3 soglie.",parent=win)
+                    return
+                names = set()
+                for i in range(count):
+                    name = level_name_vars[i].get().strip().casefold()
+                    if not name or name in names or parse_time(level_time_vars[i].get()) <= 0:
+                        messagebox.showwarning("Licenze",f"Soglia {i+1}: inserisci un nome distinto e un tempo positivo, ad esempio 1:45.000.",parent=win)
+                        return
+                    names.add(name)
+            if license_enabled.get():
+                from .core.config import select_license_source
+                sim = src.get("sim") or "evo"
+                others = [s for s in self.cfg["sources"] if s is not src and s.get("license_enabled")
+                          and (s.get("sim") or "evo")==sim]
+                if others and not messagebox.askyesno("Licenze "+sim.upper(),
+                        "Disattivare le licenze su "+", ".join(s["name"] for s in others)+
+                        " e attivarle su "+src["name"]+"? Le licenze conseguite rimarranno valide.",parent=win):
+                    return
+                select_license_source(self.cfg["sources"],src)
             src["announce_records"] = bool(record_enabled.get())
             src["announce_name"] = announce_name.get().strip() or src.get("name", "")
             src["discord_webhook_url"] = record_webhook.get().strip()
@@ -902,9 +1080,17 @@ class TrackerDesktop:
                 tm = parse_time(level_time_vars[i].get())
                 if nm and tm > 0:
                     new_levels.append({"name": nm, "time_ms": tm})
-            src["license_levels"] = new_levels
+            if profile.current()>0:
+                params = (game,*tracks[profile.current()-1])
+                if new_levels:
+                    self.db.execute("INSERT OR REPLACE INTO license_track_levels VALUES(?,?,?,?)",
+                                    (*params,json.dumps(new_levels)))
+                else:
+                    self.db.execute("DELETE FROM license_track_levels WHERE sim=? AND track=? AND layout=?",params)
+            else:
+                src["license_levels"] = new_levels
 
-            save_config(self.cfg)
+            self._persist_settings()
             self._load_sources_to_tree()
             self._log(self._t("desktop_discord_setup_saved", "Discord setup saved"))
             win.destroy()
@@ -933,8 +1119,12 @@ class TrackerDesktop:
             messagebox.showinfo("WOACC", self._t("discord_no_license_db", "Nessuna licenza DB trovata per questa sorgente."))
             return
         if messagebox.askyesno(self._t("desktop_confirm", "Conferma"), self._t("discord_confirm_clear_licenses", "Cancellare lo storico licenze per questa sorgente?")):
-            self.db.execute("DELETE FROM license_achievements WHERE source_id=?", (source_id,))
-            self.db.execute("DELETE FROM notification_history WHERE source_id=? AND notification_type='license'", (source_id,))
+            with self.db.transaction():
+                self.db.execute("""INSERT INTO license_changes(source_id,steam_id,driver_name,action,updated_at)
+                                 SELECT source_id,steam_id,driver_name,'reset',datetime('now','localtime')
+                                 FROM license_controls WHERE source_id=?""", (source_id,))
+                self.db.execute("DELETE FROM license_achievements WHERE source_id=?", (source_id,))
+                self.db.execute("DELETE FROM notification_history WHERE source_id=? AND notification_type='license'", (source_id,))
             self._log(self._t("discord_source_licenses_deleted", "Licenze sorgente cancellate"))
 
     def edit_source_webhook(self):
@@ -942,55 +1132,17 @@ class TrackerDesktop:
         return self.setup_discord_source()
 
 
-    def toggle_weekly_recap(self):
-        if not (self.cfg.get("weekly_recap_webhook_url") or "").strip():
-            messagebox.showwarning(
-                self._t("desktop_missing_webhook", "Missing webhook"),
-                self._t("desktop_configure_recap_webhook_first", "Configure the recap webhook first.")
-            )
-            return
-
-        enabled = not bool(self.cfg.get("weekly_recap_enabled"))
-        self.cfg["weekly_recap_enabled"] = enabled
-
-        if enabled and not self.cfg.get("weekly_recap_started_at"):
-            self.cfg["weekly_recap_started_at"] = datetime.now().isoformat(timespec="seconds")
-        if not enabled:
-            self.cfg["weekly_recap_started_at"] = ""
-            self.cfg["weekly_recap_last_sent_at"] = ""
-
-        save_config(self.cfg)
-        self._update_weekly_recap_status()
-
-        self._log(self._t("desktop_weekly_recap_global_status", "Community weekly recap {state}").format(state=(self._t("desktop_active", "active") if enabled else self._t("desktop_disabled", "disabled"))))
-
-    def configure_weekly_recap_webhook(self):
-        current = self.cfg.get("weekly_recap_webhook_url", "")
-        webhook = simpledialog.askstring(
-            self._t("desktop_weekly_recap_webhook", "Webhook Recap"),
-            self._t("desktop_weekly_recap_webhook_prompt", "Discord webhook for the community weekly recap:"),
-            initialvalue=current,
-        )
-        if webhook is None:
-            return
-        self.cfg["weekly_recap_webhook_url"] = webhook.strip()
-        save_config(self.cfg)
-        self._update_weekly_recap_status()
-        self._log(self._t("desktop_weekly_recap_webhook_saved", "Recap webhook saved"))
+    def manage_community_records(self):
+        from .community_panel import open_panel
+        open_panel(self)
 
     def _update_weekly_recap_status(self):
-        if not hasattr(self, "weekly_recap_status_var"):
-            return
-        enabled = bool(self.cfg.get("weekly_recap_enabled"))
-        has_webhook = bool((self.cfg.get("weekly_recap_webhook_url") or "").strip())
-        state = self._t("desktop_active", "active") if enabled else self._t("desktop_disabled", "disabled")
-        webhook = self._t("desktop_configured", "configured") if has_webhook else self._t("not_configured", "Not configured")
-        self.weekly_recap_status_var.set(
-            self._t("desktop_weekly_recap_status_label", "Recap: {state} | Webhook: {webhook}").format(
-                state=state,
-                webhook=webhook,
-            )
-        )
+        from .core.community_records import settings
+        states = []
+        for sim in ("evo","acc"):
+            option = settings(self.cfg,sim,datetime.now())
+            states.append(sim.upper()+": "+("ON" if option["enabled"] and option["webhook"] else "OFF"))
+        self.weekly_recap_status_var.set(self._t("community_manage","Community records")+"  |  "+"  ·  ".join(states))
 
     def _update_urls(self):
         port = int(self.port_var.get()) if str(self.port_var.get()).isdigit() else self.cfg.get("port", 5055)
@@ -1134,6 +1286,30 @@ class TrackerDesktop:
         if self._close_after_stop:
             self.root.destroy()
 
+    def _persist_settings(self, notify_service=True):
+        save_config(self.cfg)
+        if self.cfg == self._saved_settings:
+            return
+        self._saved_settings = deepcopy(self.cfg)
+        self._settings_revision += 1
+        if not notify_service or service_status() not in {"running", "starting"}:
+            return
+        try:
+            if service_config_path() != CONFIG_PATH.resolve():
+                return
+        except OSError:
+            return
+        self._service_restart_required = True
+        if hasattr(self, "_restart_banner"):
+            self._refresh_restart_banner()
+
+    def _refresh_restart_banner(self):
+        if self._service_restart_required:
+            self._restart_banner.pack(fill="x", padx=10, before=self._tab_bar)
+            self._restart_button.state(["disabled"] if self._service_busy else ["!disabled"])
+        else:
+            self._restart_banner.pack_forget()
+
     def _refresh_service_status(self):
         state = service_status()
         labels = {"not_installed": self._t("desktop_service_absent", "Not installed"),
@@ -1168,8 +1344,10 @@ class TrackerDesktop:
                 self._t("desktop_service_confirm", "Administrator approval required. Continue?")):
                 return
             self.save_settings()
+            self._service_operation = (action, self._settings_revision)
             self._restore_local_after_service_failure = self.running
             self._service_busy = True
+            self._refresh_restart_banner()
             self.service_status_var.set(self._t("desktop_service_pending", "Operation in progress"))
             runtime = self.runtime
             self._service_results = queue.SimpleQueue()
@@ -1206,6 +1384,10 @@ class TrackerDesktop:
 
     def _service_action_done(self, error, restore=True):
         self._service_busy = False
+        action, saved_revision = self._service_operation
+        if not error and action in {"install", "start", "restart", "remove"} and saved_revision == self._settings_revision:
+            self._service_restart_required = False
+        self._refresh_restart_banner()
         self._refresh_service_status()
         self._sync_windows_autostart(bool(self.cfg.get("auto_start_tracker")))
         if error:

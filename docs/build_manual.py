@@ -13,6 +13,7 @@ from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, PageBreak, 
 
 from manual_content import LANGUAGES
 from manual_translations import TRANSLATIONS
+from manual_v16 import V16
 
 LANGUAGES.update(TRANSLATIONS)
 ROOT = Path(__file__).resolve().parents[1]
@@ -112,22 +113,22 @@ def main():
     for code, (name, subtitle, chapters) in LANGUAGES.items():
         story.append(Paragraph(f'<link href="#{code}"><b>{escape(name)}</b></link> - {escape(subtitle)}', body))
         story.append(Spacer(1,10))
-    story.extend([Spacer(1,25), para("Each language contains the complete fourteen-chapter guide. Technical commands and official references are shared in the final appendix."),
-        para("Ogni lingua contiene la guida completa in quattordici capitoli. I comandi e i riferimenti ufficiali sono nell'appendice comune finale."),
-        para("Chaque langue comprend les quatorze chapitres complets. Commandes et références officielles dans l'annexe commune."),
-        para("Cada idioma incluye los catorce capítulos completos. Comandos y referencias oficiales en el apéndice común."),
+    story.extend([Spacer(1,25), para("Each language contains the complete fifteen-chapter guide. Technical commands and official references are shared in the final appendix."),
+        para("Ogni lingua contiene la guida completa in quindici capitoli. I comandi e i riferimenti ufficiali sono nell'appendice comune finale."),
+        para("Chaque langue comprend les quinze chapitres complets. Commandes et références officielles dans l'annexe commune."),
+        para("Cada idioma incluye los quince capítulos completos. Comandos y referencias oficiales en el apéndice común."),
         Spacer(1,25), box(para("Examples use reserved example domains and sample IPs. Replace them with your own addresses. No credentials, private database or personal server configuration are included."), colors.HexColor("#edf4f0"), green), PageBreak()])
 
     for language, (name, subtitle, chapters) in LANGUAGES.items():
         story.append(title(name, language))
         story.append(para(subtitle, sub))
         story.append(para(f"WOACC Tracker {VERSION}"))
-        for index, (chapter, _) in enumerate(chapters, 1):
+        for index, (chapter, _) in enumerate([*chapters, V16[language]], 1):
             story.append(Paragraph(f'<link href="#{language}_{index}">{index:02d}. {escape(chapter)}</link>', body))
         story.append(Spacer(1,18))
         story.append(Paragraph('<link href="#appendix">Technical appendix / Appendice / Annexe / Apéndice</link>', body))
         story.append(PageBreak())
-        for index, (chapter, content) in enumerate(chapters, 1):
+        for index, (chapter, content) in enumerate([*chapters, V16[language]], 1):
             story.append(title(f"{index:02d}  {chapter}", f"{language}_{index}", 1))
             lines = content.strip().splitlines()
             cursor = 0

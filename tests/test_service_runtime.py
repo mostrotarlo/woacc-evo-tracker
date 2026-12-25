@@ -14,6 +14,39 @@ from woacc_tracker.desktop import TrackerDesktop
 
 
 class ServiceRuntimeTest(unittest.TestCase):
+    def test_saving_live_setting_marks_running_service_for_restart(self):
+        desktop = object.__new__(TrackerDesktop)
+        desktop.cfg = {"sources": [{"live_leaderboard_enabled": False}]}
+        desktop._saved_settings = {"sources": [{"live_leaderboard_enabled": False}]}
+        desktop._settings_revision = 0
+        desktop._service_restart_required = False
+        desktop._restart_banner = Mock()
+        desktop._refresh_restart_banner = Mock()
+        with patch("woacc_tracker.desktop.save_config"), patch(
+            "woacc_tracker.desktop.service_status", return_value="running"
+        ), patch("woacc_tracker.desktop.CONFIG_PATH", Path("test-config.json")), patch(
+            "woacc_tracker.desktop.service_config_path", return_value=Path("test-config.json").resolve()
+        ):
+            desktop._persist_settings()
+            self.assertFalse(desktop._service_restart_required)
+            desktop.cfg["sources"][0]["live_leaderboard_enabled"] = True
+            desktop._persist_settings()
+        self.assertTrue(desktop._service_restart_required)
+        self.assertEqual(desktop._settings_revision, 1)
+        desktop._refresh_restart_banner.assert_called_once()
+
+    def test_restart_notice_clears_only_after_restart_applies_saved_settings(self):
+        for error, revision, pending in (("failed", 1, True), (None, 2, True), (None, 1, False)):
+            with self.subTest(error=error, revision=revision):
+                desktop = Mock()
+                desktop._service_restart_required = True
+                desktop._service_operation = ("restart", 1)
+                desktop._settings_revision = revision
+                with patch("woacc_tracker.desktop.messagebox.showerror"):
+                    TrackerDesktop._service_action_done(desktop, error, restore=False)
+                self.assertEqual(desktop._service_restart_required, pending)
+                desktop._refresh_restart_banner.assert_called_once()
+
     def test_service_handoff_stops_runtime_off_ui_thread(self):
         desktop = Mock()
         desktop._service_busy = False

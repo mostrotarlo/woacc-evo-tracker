@@ -1,4 +1,6 @@
-WOACC TRACKER 15.2.0 - WINDOWS x64
+WOACC TRACKER 16.0.0 - WINDOWS x64
+Aggiornamento / Upgrade / Mise a jour / Actualizacion: UPDATE_WOACC.cmd
+Manual PDF: 15 (IT p.18 / EN p.34 / FR p.50 / ES p.66)
 ============================================================
 
 ITALIANO
@@ -64,6 +66,6 @@ Actualizar: cerrar el Tracker anterior y quitar su servicio Windows.
 Antes del primer inicio, ejecutar UPDATE_WOACC.cmd para respaldar el perfil
 compartido o importar uno antiguo. No borrar %APPDATA%\WOACC_Tracker.
 
-Manual: Manual/WOACC_Tracker_15.2.0_Manual_IT_EN_FR_ES.pdf
+Manual: Manual/WOACC_Tracker_16.0.0_Manual_IT_EN_FR_ES.pdf
 Demo: https://woacc.zapto.org/tracker/
 Repository: https://github.com/mostrotarlo/woacc-evo-tracker

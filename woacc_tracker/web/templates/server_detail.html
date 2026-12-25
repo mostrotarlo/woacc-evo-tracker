@@ -3,12 +3,49 @@
 <div class="page-head">
   <a href="{{ url_for('servers') }}">{{ t('back_servers') }}</a>
   <h1>{{ server.server_name }}</h1>
-  <p>{{ server.track_name }}{% if server.track_layout %} / {{ server.track_layout }}{% endif %}</p>
+  {% if tab == 'sessions' %}
+  <p>{{ track_label(server) }}</p>
   <p>{{ t('first_session') }}: {{ server.first_session_at or t('none') }} - {{ t('last_session_col') }}: {{ server.last_session_at or t('none') }}</p>
+  {% endif %}
 </div>
 
-<section class="panel">
-  <h2>{{ t('best_times') }}</h2>
+<nav class="server-detail-tabs" aria-label="{{ t('server') ~ ': ' ~ server.server_name }}">
+  <a href="{{ url_for('server_detail', server_id=server.id) }}"{% if tab == 'sessions' %} aria-current="page"{% endif %}>{{ t('sessions') }}</a>
+  <a href="{{ url_for('server_detail', server_id=server.id, tab='leaderboard') }}"{% if tab == 'leaderboard' %} aria-current="page"{% endif %}>{{ t('leaderboard') }}</a>
+</nav>
+
+{% if tab == 'leaderboard' %}
+<form class="filters server-detail-filters" method="get" action="{{ url_for('server_detail', server_id=server.id) }}">
+  <input type="hidden" name="tab" value="leaderboard">
+  <label>{{ t('track') }}
+    <select name="track">
+      {% for track in tracks %}
+      <option value="{{ track.id }}" {% if track.id == track_id %}selected{% endif %}>{{ track_label(track) }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>{{ t('car') }}
+    <select name="car">
+      <option value="">{{ t('all_cars', 'All cars') }}</option>
+      {% for item in cars %}
+      <option value="{{ item.car_name }}" {% if item.car_name == car %}selected{% endif %}>{{ item.car_name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  {% if car_classes %}
+  <label>{{ t('car_class', 'Car class') }}
+    <select name="car_class">
+      <option value="">{{ t('all_car_classes', 'All classes') }}</option>
+      {% for item in car_classes %}
+      <option value="{{ item.car_class }}" {% if item.car_class == selected_class %}selected{% endif %}>{{ item.car_class }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  {% endif %}
+  <button type="submit">{{ t('filter') }}</button>
+</form>
+<section class="panel" aria-labelledby="server-best-times">
+  <h2 id="server-best-times">{{ t('best_times') }}</h2>
   <table>
     <thead>
       <tr>
@@ -16,6 +53,7 @@
         <th>{{ t('driver') }}</th>
         <th>{{ t('category') }}</th>
         <th>{{ t('car') }}</th>
+        {% if car_classes %}<th>{{ t('car_class', 'Car class') }}</th>{% endif %}
         <th>{{ t('best_lap') }}</th>
         <th>{{ t('laps') }}</th>
         <th>{{ t('conditions') }}</th>
@@ -30,6 +68,7 @@
         <td>{{ b.display_name }}</td>
         <td>{% if b.driver_category %}<span class="badge category">{{ b.driver_category }}</span>{% else %}{{ t('none') }}{% endif %}</td>
         <td>{{ b.car_name }}</td>
+        {% if car_classes %}<td>{{ b.car_class or t('none') }}</td>{% endif %}
         <td><strong>{{ b.best_lap_ms|lap_time }}</strong></td>
         <td>{{ b.laps_total }} ({{ b.laps_valid }})</td>
         <td>{{ conditions_label(b) or t('none') }}</td>
@@ -37,14 +76,15 @@
         <td>{{ b.session_datetime }}</td>
       </tr>
       {% else %}
-      <tr><td colspan="9" class="empty">{{ t('no_valid_times') }}</td></tr>
+      <tr><td colspan="{{ 10 if car_classes else 9 }}" class="empty">{{ t('no_valid_times') }}</td></tr>
       {% endfor %}
     </tbody>
   </table>
 </section>
 
-<section class="panel">
-  <h2>{{ t('sessions') }}</h2>
+{% else %}
+<section class="panel" aria-labelledby="server-session-history">
+  <h2 id="server-session-history">{{ t('sessions') }}</h2>
   <table>
     <thead>
       <tr>
@@ -72,4 +112,5 @@
     </tbody>
   </table>
 </section>
+{% endif %}
 {% endblock %}

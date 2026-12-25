@@ -70,6 +70,9 @@
   "theme": {
     "font_family": "Segoe UI, Arial, sans-serif",
     "font_size": 16,
+    "community_size": 34,
+    "community_color": "",
+    "community_align": "left",
     "background": "#0b0f14",
     "card": "#141b24",
     "card2": "#101720",

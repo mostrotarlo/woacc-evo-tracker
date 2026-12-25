@@ -46,7 +46,6 @@ def _tracker_url(session_id: Optional[int] = None) -> str:
 
 def post_session_notification(
     webhook_url: str,
-    announce_name: str,
     session_id: int,
     session_type: str,
     server_name: str,
@@ -64,7 +63,7 @@ def post_session_notification(
     title = _tr(
         lang,
         "discord_session_available_title",
-        "ðŸ“¢ New session available"
+        "\U0001f4e2 New session available"
     )
 
     session_url = _tracker_url(session_id)
@@ -73,7 +72,7 @@ def post_session_notification(
         track_label = f"{track_label} / {track_layout}"
 
     desc = (
-        f"**{announce_name or server_name or 'WOACC Tracker'}**\n"
+        f"**{server_name or 'WOACC Tracker'}**\n"
         f"{track_label} · "
         f"{translated_session_type}\n"
         f"{session_datetime or ''}"
@@ -97,14 +96,13 @@ def post_session_notification(
         lines = []
 
         for i, r in enumerate(top_rows[:3], start=1):
-            name = r.get("driver_name") or r.get("display_name") or "â€”"
+            name = r.get("driver_name") or r.get("display_name") or "\u2014"
             lap = r.get("best_lap_ms")
             car = r.get("car_name") or ""
-            value = ms_to_time(int(lap)) if lap else "â€”"
+            value = ms_to_time(int(lap)) if lap else "\u2014"
 
             lines.append(
-                f"**P{i}** {name} â€” **{value}**"
-                f"{(' Â· ' + car) if car else ''}"
+                f"**P{i}** {name} \u2014 **{value}**" + (f" \u00b7 {car}" if car else "")
             )
 
         if lines:

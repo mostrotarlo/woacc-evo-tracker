@@ -1,4 +1,8 @@
 from functools import wraps
+from datetime import datetime
+from hashlib import sha256
+from woacc_tracker.core.prequal import standings, web_categories, category_mode
+import json
 from typing import Any, Dict
 from pathlib import Path
 import ipaddress
@@ -9,6 +13,7 @@ from flask import Flask, abort, flash, g, jsonify, make_response, redirect, rend
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from woacc_tracker.core.database import Database
+from woacc_tracker.core.licenses import web_licenses_allowed
 from woacc_tracker.core.security import verify_password
 from woacc_tracker.core.utils import ms_to_time, format_gap, make_server_key
 from woacc_tracker.core.translations import available_languages, load_vocabulary, pick_language
@@ -56,16 +61,32 @@ def create_app(db: Database, cfg: Dict[str, Any]) -> Flask:
     app.config["WOACC_DB"] = db
     app.config["APPLICATION_ROOT"] = base_path or "/"
 
+    def default_sim() -> str:
+        selected = cfg.get("default_sim")
+        return selected if selected in {"evo", "acc"} else "evo"
+
+    def remember_sim(sim: str) -> None:
+        session["active_sim"] = sim
+        session["sim_default_at_selection"] = default_sim()
+
     def active_sim() -> str:
         mode = cfg.get("tracker_mode") or "evo"
         if mode in {"evo", "acc"}:
             return mode
-        default_sim = cfg.get("default_sim") if cfg.get("default_sim") in {"evo", "acc"} else "evo"
-        if session.get("sim_default_at_selection") != default_sim:
-            session["sim_default_at_selection"] = default_sim
-            session["active_sim"] = default_sim
+        default = default_sim()
+        if session.get("sim_default_at_selection") != default:
+            remember_sim(default)
         selected = session.get("active_sim")
-        return selected if selected in {"evo", "acc"} else default_sim
+        return selected if selected in {"evo", "acc"} else default
+
+    def show_licenses():
+        sim = active_sim()
+        if not web_licenses_allowed(db,sim):
+            return False
+        if any((src.get("sim") or "evo")==sim and src.get("enabled",True) and src.get("license_enabled")
+               for src in cfg.get("sources") or []):
+            return True
+        return bool(db.one("SELECT 1 FROM current_licenses WHERE sim=? LIMIT 1",(sim,)))
 
     def live_status(include_details=False):
         sim = active_sim()
@@ -205,14 +226,15 @@ def create_app(db: Database, cfg: Dict[str, Any]) -> Flask:
             "base_path": public_base_path,
             "live_servers": live_servers,
             "active_sim": active_sim(),
+            "show_licenses": show_licenses(),
+            "has_prequal": bool(db.one("SELECT 1 FROM prequal_events WHERE enabled=1 AND sim=? LIMIT 1",(active_sim(),))),
         }
 
     @app.route("/select-sim/<sim>")
     def select_sim(sim: str):
         if sim not in {"evo", "acc"} or cfg.get("tracker_mode") not in {"both", sim}:
             abort(404)
-        session["active_sim"] = sim
-        session["sim_default_at_selection"] = cfg.get("default_sim") if cfg.get("default_sim") in {"evo", "acc"} else "evo"
+        remember_sim(sim)
         return redirect(url_for("home"))
 
     def _safe_local_redirect_target(target: str | None) -> str:
@@ -402,6 +424,43 @@ def create_app(db: Database, cfg: Dict[str, Any]) -> Flask:
         server = db.one("SELECT * FROM servers WHERE id=?", (server_id,))
         if not server or server["sim"] != active_sim():
             return "Server non trovato", 404
+        if request.args.get("tab") != "leaderboard":
+            sessions = db.query(
+                "SELECT * FROM sessions WHERE server_id=? ORDER BY session_datetime DESC", (server_id,)
+            )
+            return render_template("server_detail.html", cfg=cfg, server=server, tab="sessions", sessions=sessions)
+
+        group = (server["sim"], server["server_name"])
+        tracks = db.query(
+            """SELECT id, track_name, track_layout FROM servers
+               WHERE sim=? AND server_name=?
+               ORDER BY track_name COLLATE NOCASE, track_layout COLLATE NOCASE, id""",
+            group,
+        )
+        requested_track = request.args.get("track", type=int)
+        track_id = requested_track if any(row["id"] == requested_track for row in tracks) else server_id
+        cars = db.query(
+            """SELECT DISTINCT se.car_name FROM session_entries se
+               JOIN sessions sess ON sess.id=se.session_id
+               JOIN servers srv ON srv.id=sess.server_id
+               WHERE srv.sim=? AND srv.server_name=? AND se.best_lap_ms IS NOT NULL AND se.car_name<>''
+               ORDER BY se.car_name COLLATE NOCASE""",
+            group,
+        )
+        car = request.args.get("car", "")
+        if car and not any(row["car_name"] == car for row in cars):
+            car = ""
+        car_classes = db.query(
+            """SELECT DISTINCT se.car_class FROM session_entries se
+               JOIN sessions sess ON sess.id=se.session_id
+               JOIN servers srv ON srv.id=sess.server_id
+               WHERE srv.sim=? AND srv.server_name=? AND se.best_lap_ms IS NOT NULL AND se.car_class<>''
+               ORDER BY se.car_class COLLATE NOCASE""",
+            group,
+        )
+        selected_class = request.args.get("car_class", "")
+        if selected_class and not any(row["car_class"] == selected_class for row in car_classes):
+            selected_class = ""
         bests = db.query(
             """WITH filtered AS (
                    SELECT
@@ -409,6 +468,7 @@ def create_app(db: Database, cfg: Dict[str, Any]) -> Flask:
                        d.display_name,
                        COALESCE(se.driver_category, d.driver_category, '') AS driver_category,
                        se.car_name,
+                       se.car_class,
                        se.best_lap_ms,
                        se.laps_total,
                        se.laps_valid,
@@ -431,6 +491,7 @@ def create_app(db: Database, cfg: Dict[str, Any]) -> Flask:
                    JOIN drivers d ON d.id=se.driver_id
                    JOIN sessions sess ON sess.id=se.session_id
                    WHERE sess.server_id=? AND se.best_lap_ms IS NOT NULL
+                         AND (?='' OR se.car_name=?) AND (?='' OR se.car_class=?)
                ), totals AS (
                    SELECT
                        driver_id,
@@ -444,6 +505,7 @@ def create_app(db: Database, cfg: Dict[str, Any]) -> Flask:
                    filtered.display_name,
                    filtered.driver_category,
                    filtered.car_name,
+                   filtered.car_class,
                    filtered.best_lap_ms,
                    totals.laps_total,
                    totals.laps_valid,
@@ -462,26 +524,21 @@ def create_app(db: Database, cfg: Dict[str, Any]) -> Flask:
                JOIN totals ON totals.driver_id=filtered.driver_id AND totals.car_name=filtered.car_name
                WHERE filtered.rn=1
                ORDER BY filtered.best_lap_ms ASC""",
-            (server_id,),
-        )
-        sessions_rows = db.query("SELECT * FROM sessions WHERE server_id=? ORDER BY session_datetime DESC", (server_id,))
-
-        source_rows = db.query(
-            """SELECT DISTINCT src.*
-               FROM import_sources src
-               JOIN sessions sess ON sess.source_id=src.id
-               WHERE sess.server_id=?
-               ORDER BY src.name ASC""",
-            (server_id,),
+            (track_id, car, car, selected_class, selected_class),
         )
 
         return render_template(
             "server_detail.html",
             cfg=cfg,
             server=server,
+            tab="leaderboard",
             bests=bests,
-            sessions=sessions_rows,
-            source_rows=source_rows
+            tracks=tracks,
+            track_id=track_id,
+            cars=cars,
+            car=car,
+            car_classes=car_classes,
+            selected_class=selected_class,
         )
 
     @app.route("/live/leaderboard/<int:source_index>")
@@ -556,8 +613,11 @@ def create_app(db: Database, cfg: Dict[str, Any]) -> Flask:
                FROM sessions sess JOIN servers srv ON srv.id=sess.server_id WHERE sess.id=?""",
             (session_id,),
         )
-        if not sess or sess["sim"] != active_sim():
+        mode = cfg.get("tracker_mode") or "evo"
+        if not sess or sess["sim"] not in {"evo", "acc"} or mode not in {"both", sess["sim"]}:
             return "Sessione non trovata", 404
+        if mode == "both" and active_sim() != sess["sim"]:
+            remember_sim(sess["sim"])
         entries = db.query(
             """SELECT se.*, d.display_name, d.steam_id, d.nation, COALESCE(se.driver_category, d.driver_category, '') AS driver_category
                FROM session_entries se JOIN drivers d ON d.id=se.driver_id
@@ -870,9 +930,11 @@ def create_app(db: Database, cfg: Dict[str, Any]) -> Flask:
     @app.route("/licenses")
     @login_required
     def licenses_page():
+        if not show_licenses():
+            abort(404)
         q = (request.args.get("q") or "").strip().lower()
         mode = (request.args.get("mode") or "ranking").strip().lower()
-        clauses = ["sess.sim=?"]
+        clauses = ["src.sim=?"]
         params = [active_sim()]
         if q:
             clauses.append("lower(driver_name) LIKE ?")
@@ -881,7 +943,7 @@ def create_app(db: Database, cfg: Dict[str, Any]) -> Flask:
 
         ranking = db.query(
             f"""SELECT la.*, sess.session_type, sess.session_datetime, srv.track_name, srv.track_layout, srv.server_name
-                FROM license_achievements la
+                FROM current_licenses la JOIN import_sources src ON src.id=la.source_id
                 LEFT JOIN sessions sess ON sess.id=la.session_id
                 LEFT JOIN servers srv ON srv.id=sess.server_id
                 {where}
@@ -890,7 +952,7 @@ def create_app(db: Database, cfg: Dict[str, Any]) -> Flask:
         )
         latest = db.query(
             f"""SELECT la.*, sess.session_type, sess.session_datetime, srv.track_name, srv.track_layout, srv.server_name
-                FROM license_achievements la
+                FROM current_licenses la JOIN import_sources src ON src.id=la.source_id
                 LEFT JOIN sessions sess ON sess.id=la.session_id
                 LEFT JOIN servers srv ON srv.id=sess.server_id
                 {where}
@@ -898,7 +960,82 @@ def create_app(db: Database, cfg: Dict[str, Any]) -> Flask:
                 LIMIT 100""",
             tuple(params),
         )
-        return render_template("licenses.html", cfg=cfg, q=q, mode=mode, ranking=ranking, latest=latest)
+        return render_template("licenses.html", cfg=cfg, q=q, mode=mode, ranking=ranking, latest=latest), 200, {"Cache-Control":"no-store"}
+
+    def public_events(sim):
+        return {r["id"]:json.loads(r["settings"]) for r in db.query(
+            "SELECT id,settings FROM prequal_events WHERE sim=? AND enabled=1 ORDER BY id DESC",(sim,))}
+
+    def event_version(events,event_id,now):
+        event = events[event_id]
+        latest = db.one("SELECT max(created),max(final) FROM prequal_reports WHERE event_id=?",(event_id,))
+        version = [events,tuple(latest),now>=event["start"],now>=event["end"]]
+        if not latest[1]:
+            version.append(db.one("SELECT max(id) FROM sessions")[0])
+            if event.get("license"):
+                version.append(tuple(db.one("""SELECT (SELECT max(id) FROM license_changes),
+                         (SELECT max(id) FROM license_achievements),(SELECT count(*) FROM license_archive)""")))
+        return sha256(json.dumps(version).encode()).hexdigest()
+
+    @app.route("/api/prequal/status")
+    @login_required
+    def prequal_status():
+        sim = active_sim()
+        event_id = request.args.get("event",type=int)
+        if not event_id:
+            visible = db.one("SELECT 1 FROM prequal_events WHERE sim=? AND enabled=1 LIMIT 1",(sim,))
+            return jsonify(visible=bool(visible),licenses=show_licenses())
+        events = public_events(sim)
+        now = datetime.now().isoformat(timespec="seconds")
+        return jsonify(visible=bool(events),licenses=show_licenses(),
+                       version=event_version(events,event_id,now) if event_id in events else None)
+
+    @app.route("/prequal", defaults={"event_id": None})
+    @app.route("/prequal/<int:event_id>")
+    @login_required
+    def prequal(event_id):
+        if event_id is not None:
+            event = db.one("SELECT sim FROM prequal_events WHERE enabled=1 AND id=?", (event_id,))
+            if not event or cfg.get("tracker_mode","evo") not in ("both",event[0]):
+                abort(404)
+            remember_sim(event[0])
+        sim = active_sim()
+        events = public_events(sim)
+        now = datetime.now().isoformat(timespec="seconds")
+        if not events:
+            abort(404)
+        if event_id is None:
+            event_id = next((i for i,e in events.items() if e["start"]<=now<e["end"]),next(iter(events)))
+        if event_id not in events:
+            abort(404)
+        e = events[event_id]
+        version = event_version(events,event_id,now)
+        final = db.one("SELECT snapshot FROM prequal_reports WHERE event_id=? AND final=1",(event_id,))
+        state = "final" if final else "scheduled" if now<e["start"] else "provisional"
+        report = json.loads(final[0]) if final else standings(db,e) if state=="provisional" else None
+        categories = report.get("web_categories") if report else None
+        if categories is None:
+            categories = web_categories(db,e,report["rows"] if report else [])
+        category = request.args.get("category")
+        if category not in categories:
+            category = categories[0] if categories else None
+        if report and category_mode(e)!="none":
+            report["rows"] = [r for r in report["rows"] if r["category"]==category]
+        links = []
+        if not final:
+            paths = {str(Path(path).resolve()).casefold():name for sid,path,name in db.query(
+                     "SELECT id,path,name FROM import_sources WHERE sim=?",(sim,)) if sid in e["sources"]}
+            for idx,src in enumerate(cfg.get("sources",[])):
+                if (src.get("sim","evo")!=sim or not src.get("enabled",True)
+                        or not is_live_leaderboard_enabled(src) or not src.get("path")):
+                    continue
+                path = str(Path(src["path"]).resolve()).casefold()
+                if path in paths:
+                    links.append((idx,src.get("name") or paths[path]))
+        return render_template("prequal.html",cfg=cfg,events={i:v["name"] for i,v in events.items()},
+                               event_id=event_id,report=report,state=state,version=version,links=links,
+                               categories=categories,category=category,
+                               start=e["start"].replace("T"," "),end=e["end"].replace("T"," "))
 
     @app.route("/logs")
     @login_required

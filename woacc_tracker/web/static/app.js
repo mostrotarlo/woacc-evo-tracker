@@ -7,7 +7,7 @@ document.addEventListener('click', async (e) => {
   }
 
   const row = e.target.closest('tr.clickable');
-  if (row && row.dataset.href) window.location.href = row.dataset.href;
+  if (row && row.dataset.href && !e.target.closest('a')) window.location.href = row.dataset.href;
 
   const entry = e.target.closest('tr.entry-row');
   if (entry) {
@@ -226,3 +226,45 @@ function initLiveSummary() {
 }
 
 initLiveSummary();
+
+function initPrequal() {
+  const link = document.querySelector('[data-prequal-status]');
+  if (!link) return;
+  let busy = false;
+  const refresh = async () => {
+    if (busy || document.hidden) return;
+    busy = true;
+    try {
+      const current = document.querySelector('[data-prequal-event]');
+      const url = new URL(link.dataset.prequalStatus, location.href);
+      if (current) url.searchParams.set('event', current.dataset.prequalEvent);
+      const response = await fetch(url, {cache:'no-store'});
+      if (!response.ok || response.redirected) return;
+      const data = await response.json();
+      link.hidden = !data.visible;
+      const licenses = document.querySelector('[data-license-link]');
+      if (licenses && typeof data.licenses === 'boolean') {
+        licenses.hidden = !data.licenses;
+        if (licenses.hidden && location.pathname === licenses.pathname) {
+          location.replace(link.dataset.home);
+          return;
+        }
+      }
+      if (!current) return;
+      if (!data.version) {
+        location.replace(data.visible ? link.href : link.dataset.home);
+        return;
+      }
+      if (current.dataset.version === data.version) return;
+      const page = await fetch(location.href, {cache:'no-store'});
+      if (!page.ok || page.redirected) return;
+      const next = new DOMParser().parseFromString(await page.text(), 'text/html')
+        .querySelector('[data-prequal-event]');
+      if (next) current.replaceWith(next);
+    } finally {
+      busy = false;
+    }
+  };
+  window.setInterval(() => refresh().catch(console.warn), 5000);
+}
+initPrequal();

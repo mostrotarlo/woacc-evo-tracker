@@ -13,9 +13,9 @@ PDF = ROOT / "output" / "pdf" / f"WOACC_Tracker_{VERSION}_Manual_IT_EN_FR_ES.pdf
 OUT = ROOT / "tmp" / "pdfs"
 OUT.mkdir(parents=True, exist_ok=True)
 reader = PdfReader(PDF)
-assert len(reader.pages) == 63, len(reader.pages)
+assert len(reader.pages) == 67, len(reader.pages)
 chapter_groups = [item for item in reader.outline if isinstance(item, list)]
-assert len(chapter_groups) == 4 and all(len(group) == 14 for group in chapter_groups)
+assert len(chapter_groups) == 4 and all(len(group) == 15 for group in chapter_groups)
 texts = [page.extract_text() or "" for page in reader.pages]
 text = "\n".join(texts)
 assert all(name in text for name in ("Italiano", "English", "Français", "Español"))
@@ -45,6 +45,6 @@ for start in range(1, len(reader.pages) + 1, 12):
             sheet.paste(page, (x, y))
             draw.text((x, y - 18), f"Page {number}", fill="#172938")
     sheet.save(OUT / f"contact-{start:02d}.png")
-report = {"pages": len(reader.pages), "languages": ["it", "en", "fr", "es"], "chapters_per_language": 14, "boundary_overflows": overflow, "links": sum(len(page.get("/Annots", [])) for page in reader.pages)}
+report = {"pages": len(reader.pages), "languages": ["it", "en", "fr", "es"], "chapters_per_language": 15, "boundary_overflows": overflow, "links": sum(len(page.get("/Annots", [])) for page in reader.pages)}
 (OUT / "verification.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
 print(json.dumps(report))

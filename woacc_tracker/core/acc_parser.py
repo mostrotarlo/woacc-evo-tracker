@@ -7,6 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from .parser import file_sha256
+from .car_classes import car_class
 from .utils import json_file_encoding, make_server_key
 
 
@@ -27,6 +28,12 @@ ACC_CARS = {
     30: "BMW M4 GT3", 31: "Audi R8 LMS GT3 Evo II", 32: "Ferrari 296 GT3",
     33: "Lamborghini Huracan GT3 Evo2", 34: "Porsche 992 GT3 R",
     35: "McLaren 720S GT3 Evo", 36: "Ford Mustang GT3",
+    50: "Alpine A110 GT4", 51: "Aston Martin V8 Vantage GT4",
+    52: "Audi R8 LMS GT4", 53: "BMW M4 GT4", 55: "Chevrolet Camaro GT4",
+    56: "Ginetta G55 GT4", 57: "KTM X-Bow GT4", 58: "Maserati MC GT4",
+    59: "McLaren 570S GT4", 60: "Mercedes-AMG GT4", 61: "Porsche 718 Cayman GT4",
+    80: "Audi R8 LMS GT2", 82: "KTM X-Bow GT2", 83: "Maserati MC20 GT2",
+    84: "Mercedes-AMG GT2", 85: "Porsche 911 GT2 RS CS Evo", 86: "Porsche 935",
 }
 
 
@@ -169,6 +176,7 @@ def parse_acc_results(path: Path) -> dict:
                 "steam_id": player_id or None,
                 "display_name": _driver_name(driver), "nation": "", "driver_category": category,
                 "car_key": car_id, "car_name": ACC_CARS.get(model, f"ACC car #{model}"),
+                "car_class": car_class(car, "acc"),
                 "race_number": car.get("raceNumber"), "position": position,
                 "best_lap_ms": min(valid_times) if valid_times else None,
                 "potential_lap_ms": sum(min(v) for v in valid_splits) if all(valid_splits) else None,

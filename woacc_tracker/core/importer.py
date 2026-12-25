@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Dict, Optional
 import json
@@ -6,11 +6,12 @@ import json
 from .database import Database
 from .parser import parse_evo_results, file_sha256
 from .acc_parser import parse_acc_results, read_acc_result_weather
-from .records_discord import post_discord_record, post_discord_weekly_recap
+from .car_classes import car_class
+from .records_discord import post_discord_record
 from .discord_notifications import post_session_notification
 from .licenses import process_license_notifications
-from .utils import normalize_text, parse_datetime_from_filename
-from .config import load_config, save_config
+from .utils import json_file_encoding, key_to_str, normalize_text, parse_datetime_from_filename
+from .config import load_config
 from .translations import DEFAULT_LANGUAGE
 from .server_log import find_session_weather
 import traceback
@@ -216,12 +217,14 @@ class Importer:
                 (str(path), source_id, stat.st_size, stat.st_mtime_ns),
             )
             if previous and previous["status"] != "error":
+                self._refresh_car_classes(previous["session_id"], path)
                 self._refresh_acc_result_weather(source_id, previous["session_id"], path)
                 return "skipped"
             fhash = file_sha256(path)
 
             existing = self.db.one("SELECT status, source_id, session_id FROM import_files WHERE file_hash=?", (fhash,))
             if existing and existing["status"] != "error":
+                self._refresh_car_classes(existing["session_id"], path)
                 self._refresh_session_datetime(existing["session_id"], path)
                 source = self.db.one("SELECT sim FROM import_sources WHERE id=?", (source_id or existing["source_id"],))
                 if source and source["sim"] == "acc":
@@ -437,6 +440,7 @@ class Importer:
                     driver_guid_key,
                     car_key,
                     car_name,
+                    car_class,
                     race_number,
                     driver_category,
                     position,
@@ -450,13 +454,14 @@ class Importer:
                     race_total_time_ms,
                     status
                 )
-                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     session_id,
                     driver_id,
                     entry["driver_key"],
                     entry["car_key"],
                     entry.get("car_name") or "Unknown car",
+                    entry.get("car_class") or "",
                     entry.get("race_number"),
                     entry.get("driver_category") or "",
                     entry.get("position"),
@@ -500,7 +505,34 @@ class Importer:
                     ),
                 )
 
+        self.db.execute("UPDATE sessions SET car_classes_checked=1 WHERE id=?", (session_id,))
         return session_id
+
+    def _refresh_car_classes(self, session_id: Optional[int], path: Path) -> None:
+        if not session_id:
+            return
+        session = self.db.one("SELECT sim FROM sessions WHERE id=? AND car_classes_checked=0", (session_id,))
+        if not session:
+            return
+        sim = session["sim"]
+        try:
+            with path.open(encoding=json_file_encoding(path)) as stream:
+                data = json.load(stream)
+            if sim == "acc":
+                cars = (item.get("car") or {} for item in data["sessionResult"]["leaderBoardLines"])
+                pairs = ((str(car.get("carId")), car_class(car, sim)) for car in cars)
+            else:
+                pairs = ((key_to_str(car.get("car_id")), car_class(car, sim)) for car in data.get("cars", []))
+            classes = {key: value for key, value in pairs if key and value}
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            return
+        with self.db.transaction():
+            for key, value in classes.items():
+                self.db.execute(
+                    "UPDATE session_entries SET car_class=? WHERE session_id=? AND car_key=? AND car_class=''",
+                    (value, session_id, key),
+                )
+            self.db.execute("UPDATE sessions SET car_classes_checked=1 WHERE id=?", (session_id,))
 
     def _weather_for_session(self, source_id: Optional[int], parsed: Dict) -> Dict:
         if parsed.get("sim") == "acc":
@@ -690,7 +722,6 @@ class Importer:
 
         ok, msg = post_session_notification(
             webhook,
-            src["announce_name"] or src["name"],
             session_id,
             stype,
             parsed.get("server_name") or src["name"],
@@ -942,86 +973,8 @@ class Importer:
         self.pending_record_candidates.clear()
 
     def check_weekly_recaps(self) -> None:
-        cfg = load_config()
-        if not cfg.get("weekly_recap_enabled"):
-            return
-
-        webhook = (cfg.get("weekly_recap_webhook_url") or "").strip()
-        if not webhook:
-            return
-
-        now_dt = datetime.now()
-        now = now_dt.isoformat(timespec="seconds")
-
-        last_raw = cfg.get("weekly_recap_last_sent_at") or cfg.get("weekly_recap_started_at") or now
-        last_dt = datetime.fromisoformat(last_raw)
-
-        if now_dt < last_dt + timedelta(days=7):
-            return
-
-        rows = self.db.query(
-            """WITH ranked AS (
-                   SELECT
-                       srv.track_name,
-                       COALESCE(srv.track_layout, '') AS track_layout,
-                       l.lap_time_ms AS lap_ms,
-                       d.display_name AS driver_name,
-                       se.car_name,
-                       sess.session_type,
-                       sess.session_datetime,
-                       sess.id AS session_id,
-                       sess.weather_log_at,
-                       sess.ambient_temperature_c,
-                       sess.weather_type,
-                       sess.sky_coverage,
-                       sess.gloominess,
-                       sess.precipitation,
-                       sess.fog,
-                       sess.humidity,
-                       sess.pressure_psi,
-                       sess.wind_speed_m_s,
-                       sess.wind_gust,
-                       sess.wind_direction_deg,
-                       sess.initial_global_wetness,
-                       sess.is_dynamic_weather,
-                       sess.initial_grip_label,
-                       sess.track_grip,
-                       sess.track_rubber,
-                       sess.track_marbles,
-                       ROW_NUMBER() OVER (
-                           PARTITION BY srv.track_name, COALESCE(srv.track_layout, '')
-                           ORDER BY l.lap_time_ms ASC, sess.session_datetime DESC, l.lap_number ASC
-                       ) AS rn
-                   FROM laps l
-                   JOIN session_entries se ON se.id = l.entry_id
-                   JOIN drivers d ON d.id = se.driver_id
-                   JOIN sessions sess ON sess.id = se.session_id
-                   JOIN servers srv ON srv.id = sess.server_id
-                   WHERE l.is_valid = 1
-                     AND srv.track_name IS NOT NULL
-                     AND srv.track_name <> ''
-               )
-               SELECT *
-               FROM ranked
-               WHERE rn = 1
-               ORDER BY track_name ASC, track_layout ASC"""
-        )
-
-        records = [dict(r) for r in rows]
-
-        ok, msg = post_discord_weekly_recap(
-            webhook,
-            cfg.get("community_name") or "WOACC Tracker",
-            last_raw,
-            now,
-            records,
-            self._notification_language(),
-        )
-
-        cfg["weekly_recap_last_sent_at"] = now
-        save_config(cfg)
-
-        self.log(f"Recap settimanale community: {len(records)} record - Discord: {msg}")
+        from .community_records import check
+        check(self.db,load_config(),self.log)
 
     def _upsert_driver(self, entry: Dict, seen_at: str) -> int:
         steam_id = entry.get("steam_id")
