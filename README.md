@@ -1,6 +1,10 @@
-# WOACC EVO & ACC Tracker 16.0.0
+# WOACC EVO & ACC Tracker 16.0.1
 
 [Windows download](https://github.com/mostrotarlo/woacc-evo-tracker/releases/tag/v16.0.0) | [Manual](output/pdf/WOACC_Tracker_16.0.0_Manual_IT_EN_FR_ES.pdf) | [Live demo](https://woacc.zapto.org/tracker/)
+
+## v16.0.1
+
+New ACC imports normalize driver nationalities to two-letter country codes. Missing values and zero preserve the driver's known nationality. The Unified Monitor integration keeps car nationality separate from driver nationality. Existing sessions are not downloaded or reprocessed.
 
 ## v16.0.0
 
