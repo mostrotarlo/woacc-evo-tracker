@@ -1,6 +1,10 @@
-# WOACC EVO & ACC Tracker 16.0.1
+# WOACC EVO & ACC Tracker 16.0.2
 
-[Windows download](https://github.com/mostrotarlo/woacc-evo-tracker/releases/tag/v16.0.0) | [Manual](output/pdf/WOACC_Tracker_16.0.0_Manual_IT_EN_FR_ES.pdf) | [Live demo](https://woacc.zapto.org/tracker/)
+[Windows download](https://github.com/mostrotarlo/woacc-evo-tracker/releases/tag/v16.0.2) | [Manual](https://github.com/mostrotarlo/woacc-evo-tracker/releases/download/v16.0.2/WOACC_Tracker_16.0.2_Manual_IT_EN_FR_ES.pdf) | [Live demo](https://woacc.zapto.org/tracker/)
+
+## v16.0.2
+
+Direct server standings from Discord and session pages, verified result links, mobile layout improvements and automatic Windows service migration. [Release notes and upgrade instructions](docs/RELEASE_NOTES_16.0.2.md).
 
 ## v16.0.1
 

@@ -33,7 +33,7 @@ def _tracker_url(session_id: Optional[int] = None) -> str:
     if not public_url:
         return ""
 
-    if base_path:
+    if base_path.strip("/"):
         base_path = "/" + base_path.strip("/")
         if not public_url.endswith(base_path):
             public_url += base_path
@@ -55,16 +55,19 @@ def post_session_notification(
     top_rows: Optional[List[Dict[str, Any]]] = None,
     detailed: bool = False,
     lang: str = DEFAULT_LANGUAGE,
+    file_hash: str = "",
 ) -> tuple[bool, str]:
 
     original_session_type = session_type or "Session"
     translated_session_type = _session_label(lang, original_session_type)
 
-    title = _tr(
-        lang,
-        "discord_session_available_title",
-        "\U0001f4e2 New session available"
-    )
+    kind = original_session_type.strip().lower()
+    if kind in {"race", "r"}:
+        icon, color = "🏁", 0xF59E0B
+    elif kind in {"qualify", "qualifying", "q"}:
+        icon, color = "🟣", 0xA855F7
+    else:
+        icon, color = "🔵", 0x3498DB
 
     session_url = _tracker_url(session_id)
     track_label = track_name or _tr(lang, 'unknown_track', 'Unknown track')
@@ -73,17 +76,20 @@ def post_session_notification(
 
     desc = (
         f"**{server_name or 'WOACC Tracker'}**\n"
-        f"{track_label} · "
-        f"{translated_session_type}\n"
+        f"{track_label}\n"
         f"{session_datetime or ''}"
     )
 
     fields = []
 
     if session_url:
+        if file_hash:
+            session_url += f"?ref={file_hash}"
+        ranking_url = session_url + ("&" if file_hash else "?") + "tab=leaderboard"
         fields.append({
             "name": _tr(lang, "discord_session", "Session"),
-            "value": f"[{_tr(lang, 'open_session', 'Open session')}]({session_url})",
+            "value": (f"[{_tr(lang, 'open_session', 'Open session')}]({session_url}) | "
+                      f"[{_tr(lang, 'general_leaderboard', 'Overall leaderboard')}]({ranking_url})"),
             "inline": False,
         })
 
@@ -115,9 +121,9 @@ def post_session_notification(
     payload = {
         "username": "WOACC Tracker",
         "embeds": [{
-            "title": title,
+            "title": f"{icon} {translated_session_type}",
             "description": desc,
-            "color": 3447003,
+            "color": color,
             "fields": fields,
             "footer": {
                 "text": "WOACC Tracker"

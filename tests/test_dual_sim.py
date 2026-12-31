@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import tempfile
 import unittest
 from datetime import datetime
@@ -193,6 +194,27 @@ class DualSimTest(unittest.TestCase):
                 embed = post.call_args.args[1]["embeds"][0]
                 self.assertTrue(embed["description"].startswith("**Shared name**\n"))
                 self.assertNotIn("Fmp Record", str(embed))
+                row = self.db.one("SELECT * FROM sessions WHERE sim=?", (sim,))
+                links = re.findall(r"\]\(([^)]+)\)", embed["fields"][0]["value"])
+                root = "https://tracker.example.com/tracker"
+                url = f"/session/{row['id']}?ref={row['file_hash']}"
+                self.assertEqual(links, [root + url, root + url + "&tab=leaderboard"])
+                cfg = {"tracker_mode": "both", "sources": [], "base_path": "/tracker",
+                       "default_sim": "evo" if sim == "acc" else "acc"}
+                app = create_app(self.db, cfg)
+                headers = {"X-Forwarded-Prefix": "/tracker", "X-Forwarded-Host": "tracker.example.com"}
+                target = f"/tracker/server/{row['server_id']}?tab=leaderboard"
+                page = app.test_client().get(url, headers=headers)
+                self.assertIn(f'href="{target}"'.encode(), page.data)
+                client = app.test_client()
+                redirect = client.get(links[1].removeprefix(root), headers=headers)
+                self.assertEqual(redirect.location, target)
+                ranking = client.get(target.removeprefix("/tracker"), headers=headers)
+                self.assertIn(b'id="server-best-times"', ranking.data)
+                driver = b"Ben Test" if sim == "evo" else b"Ada Test"
+                self.assertIn(driver, ranking.data)
+                self.assertIn(driver, client.get(f"/session/99999?ref={row['file_hash']}", headers=headers).data)
+                self.assertEqual(client.get(f"/session/{row['id']}?ref=missing", headers=headers).status_code, 404)
                 self.assertTrue(any("https://tracker.example.com/tracker/session/" in field["value"]
                                     for field in embed["fields"]))
                 if mode == "detailed":

@@ -172,10 +172,10 @@ Températures, grip et humidité sont partagés si disponibles ; sinon null/ND. 
 """),
 ("Mises à jour, sauvegardes et dépannage", """
 ## Mise à jour
-1. Fermer l'ancien Tracker. Si le service Windows est installé, le retirer depuis l'ancienne application avant de changer de dossier.
+1. Fermez le Tracker sans supprimer le service. Acceptez la demande administrateur pour le mettre à jour et le redémarrer.
 2. Extraire le ZIP dans un nouveau dossier. Avant d'ouvrir l'application, lancer UPDATE_WOACC.cmd avec le même compte Windows.
 3. Le profil partagé reste en place. SQLite et les paramètres sont sauvegardés dans upgrade_backups. Pour un ancien profil local, indiquer le dossier avec config.json. Aucune donnée existante n'est écrasée.
-4. Vérifier historique et réglages, puis réinstaller le service si nécessaire. Garder l'ancienne version et la sauvegarde jusqu'à validation.
+4. Vérifiez historique, réglages et site avant de supprimer l’ancien dossier. Conservez la sauvegarde.
 ::Aucune session|Vérifier mode, dossier, source active et JSON complet ; parfois créé uniquement en fin de session.
 ::Aucun live|Vérifier log actuel du bon serveur, activation et limites. Ne pas supprimer un log en cours d'écriture.
 ::Port occupé|Arrêter l'autre instance ou changer port/proxy/pare-feu. Ne pas lancer deux moteurs app/service.
@@ -359,10 +359,10 @@ Condiciones disponibles incluyen temperatura, grip y mojado; ausentes quedan nul
 """),
 ("Actualizaciones, copias y solución de problemas", """
 ## Actualización
-1. Cerrar el Tracker anterior. Si está instalado como servicio, quitarlo desde la aplicación anterior antes de cambiar de carpeta.
+1. Cierra el Tracker sin eliminar el servicio. Acepta el permiso de administrador para actualizarlo y reiniciarlo.
 2. Extraer el ZIP en una carpeta nueva. Antes de abrir la aplicación, ejecutar UPDATE_WOACC.cmd con el mismo usuario de Windows.
 3. El perfil compartido no se mueve. Se guardan SQLite y ajustes en upgrade_backups. Para un perfil local antiguo, indicar la carpeta con config.json. No se sobrescriben datos existentes.
-4. Comprobar historial y ajustes y reinstalar el servicio si corresponde. Conservar la versión anterior y la copia hasta validar que funciona.
+4. Comprueba historial, ajustes y sitio antes de eliminar la carpeta anterior. Conserva la copia de seguridad.
 ::Sin sesiones|Revisar modo, carpeta, fuente activa y JSON completo; dedicado puede generarlo solo al final.
 ::Sin live|Revisar log actualizado del servidor correcto, activación y límites. No borrar mientras se escribe.
 ::Puerto ocupado|Detener otra instancia o cambiar puerto/proxy/firewall. No ejecutar app/servicio como motores separados.

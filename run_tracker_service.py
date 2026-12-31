@@ -108,7 +108,75 @@ def manage(action, path):
         win32serviceutil.WaitForServiceStatus(SERVICE_NAME, win32service.SERVICE_RUNNING, 60)
 
 
+def upgrade_service(path):
+    from woacc_tracker.core.profile_upgrade import upgrade_profile
+
+    if not getattr(sys, "frozen", False) or service_config_path() != path.resolve():
+        raise RuntimeError("The installed service uses another profile or this is not a packaged engine")
+    engine = Path(sys.executable).resolve()
+    if not (engine.parent.parent / "WOACC Tracker.exe").is_file():
+        raise FileNotFoundError("Extract the entire Windows distribution before updating")
+    manager = win32service.OpenSCManager(None, None, win32service.SC_MANAGER_CONNECT)
+    try:
+        rights = win32service.SERVICE_QUERY_CONFIG | win32service.SERVICE_CHANGE_CONFIG
+        service = win32service.OpenService(manager, SERVICE_NAME, rights)
+        try:
+            previous = win32service.QueryServiceConfig(service)[3]
+            def set_binary(command):
+                keep = win32service.SERVICE_NO_CHANGE
+                win32service.ChangeServiceConfig(service, keep, keep, keep, command,
+                                                 None, 0, None, None, None, None)
+
+            migrate_engine(path, previous, f'"{engine}"', set_binary, upgrade_profile)
+        finally:
+            win32service.CloseServiceHandle(service)
+    finally:
+        win32service.CloseServiceHandle(manager)
+
+
+def migrate_engine(path, previous, replacement, set_binary, backup):
+    state = win32serviceutil.QueryServiceStatus(SERVICE_NAME)[1]
+    if state not in (win32service.SERVICE_RUNNING, win32service.SERVICE_STOPPED):
+        raise RuntimeError("Service is busy. Retry when it is running or stopped.")
+    running = state == win32service.SERVICE_RUNNING
+    changed = False
+    if running:
+        manage("stop", path)
+    try:
+        backup(path, path)
+        if previous != replacement:
+            set_binary(replacement)
+            changed = True
+        manage("start", path)
+    except Exception:
+        if changed:
+            set_binary(previous)
+        if running and win32serviceutil.QueryServiceStatus(SERVICE_NAME)[1] == win32service.SERVICE_STOPPED:
+            manage("start", path)
+        raise
+
+
+def update_tracker(argv):
+    from woacc_tracker.core.config import CONFIG_PATH
+    from woacc_tracker.windows_service import service_status, run_service_action
+    if service_status() == "not_installed":
+        from woacc_tracker.core.profile_upgrade import main as upgrade
+        return upgrade(argv)
+    path = CONFIG_PATH.resolve()
+    if argv or path != service_config_path():
+        raise RuntimeError("Use the registered Windows profile without a separate import path.")
+    run_service_action("upgrade", path)
+    print("OK - WOACC Tracker service updated and restarted. Backup:", path.parent / "upgrade_backups")
+    return 0
+
+
 def main():
+    if sys.argv[1:2] == ["--upgrade-tracker"]:
+        try:
+            raise SystemExit(update_tracker(sys.argv[2:]))
+        except Exception as error:
+            print("Update failed:", error)
+            raise SystemExit(1)
     if sys.argv[1:2] == ["--upgrade-profile"]:
         from woacc_tracker.core.profile_upgrade import main as upgrade
         raise SystemExit(upgrade(sys.argv[2:]))
@@ -118,11 +186,14 @@ def main():
         servicemanager.StartServiceCtrlDispatcher()
         return
     parser = argparse.ArgumentParser()
-    parser.add_argument("--action", choices=("install", "start", "stop", "restart", "remove"), required=True)
+    parser.add_argument("--action", choices=("install", "start", "stop", "restart", "remove", "upgrade"), required=True)
     parser.add_argument("--config", type=Path, required=True)
     args = parser.parse_args()
     try:
-        manage(args.action, args.config.resolve())
+        if args.action == "upgrade":
+            upgrade_service(args.config.resolve())
+        else:
+            manage(args.action, args.config.resolve())
     except Exception:
         logging.basicConfig(filename=args.config.parent / "service-control.log", level=logging.ERROR)
         logging.exception("Service control failed")

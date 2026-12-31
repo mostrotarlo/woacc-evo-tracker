@@ -19,7 +19,7 @@
       --font-size-base: {{ theme.font_size|default(16) }}px;
     }
   </style>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=15_2_0_server_tabs">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=16_mobile1">
 </head>
 <body>
 <header class="topbar">
@@ -30,7 +30,8 @@
     <a href="{{ url_for('select_sim', sim='acc') }}" class="{{ 'active' if active_sim == 'acc' else '' }}">ACC</a>
   </div>
   {% else %}<span class="sim-label">{{ active_sim|upper }}</span>{% endif %}
-  <nav>
+  <button type="button" class="menu-toggle" hidden aria-label="{{ {'it':'Menu','en':'Menu','es':'Menú','fr':'Menu'}.get(lang,'Menu') }}" aria-expanded="false" aria-controls="main-nav site-share site-language"></button>
+  <nav id="main-nav">
     <a href="{{ url_for('home') }}">{{ t('home') }}</a>
     <a href="{{ url_for('servers') }}">{{ t('servers') }}</a>
     <a href="{{ url_for('sessions_page') }}">{{ t('sessions') }}</a>
@@ -44,10 +45,10 @@
   {% if live_servers.has_logs %}
   <a class="nav-live-summary" href="{{ url_for('servers') }}" data-live-summary data-api-url="{{ url_for('api_live_status') }}" data-active-label="{{ t('active_short', 'Server attivi') }}" data-players-label="{{ t('players_online_short', 'Player online') }}">{{ t('active_short', 'Server attivi') }}: <span data-live-active>{{ live_servers.active_count }}</span> - {{ t('players_online_short', 'Player online') }}: <span data-live-players-total>{{ live_servers.players_online }}</span></a>
   {% endif %}
-  <button type="button" class="share-btn top-share" data-share-page data-copied-text="{{ t('copied_link') }}" data-failed-text="{{ t('copy_failed') }}" title="{{ t('share_current_page') }}">{{ t('share') }}</button>
-  <form class="language-form" method="get" action="{{ url_for('set_language', lang_code=lang) }}" data-language-form>
-    <label>{{ t('language') }}</label>
-    <select data-language-select>
+  <button id="site-share" type="button" class="share-btn top-share" data-share-page data-copied-text="{{ t('copied_link') }}" data-failed-text="{{ t('copy_failed') }}" title="{{ t('share_current_page') }}">{{ t('share') }}</button>
+  <form id="site-language" class="language-form" method="get" action="{{ url_for('set_language', lang_code=lang) }}" data-language-form>
+    <label for="site-language-select">{{ t('language') }}</label>
+    <select id="site-language-select" data-language-select>
       {% for code, name in languages.items() %}
       <option value="{{ url_for('set_language', lang_code=code) }}?next={{ request.full_path|urlencode }}" {% if code == lang %}selected{% endif %}>{{ name }}</option>
       {% endfor %}
@@ -57,7 +58,7 @@
 <main class="container">
   {% block content %}{% endblock %}
 </main>
-<script src="{{ url_for('static', filename='app.js') }}?v=licenses1"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v=16_mobile1"></script>
 <script>
   document.querySelectorAll('[data-language-select]').forEach((select) => {
     select.addEventListener('change', () => { window.location.href = select.value; });

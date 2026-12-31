@@ -29,7 +29,7 @@
   <button>{{ t('filter') }}</button>
 </form>
 <section class="panel leaderboard-panel">
-  <table class="leaderboard-table">
+  <table class="leaderboard-table mobile-list">
     <thead>
       <tr>
         <th class="col-pos">{{ t('position') }}</th>
@@ -53,8 +53,8 @@
         <td class="col-category">{% if r.driver_category %}<span class="badge category">{{ r.driver_category }}</span>{% else %}{{ t('none') }}{% endif %}</td>
         <td><div class="clip car" title="{{ r.car_name }}">{{ r.car_name }}</div></td>
         <td class="col-best"><strong>{{ r.best_lap_ms|lap_time }}</strong></td>
-        <td class="col-valid">{{ r.laps_valid }}</td>
-        <td class="col-count">{{ r.sessions_count }}</td>
+        <td class="col-valid" data-label="{{ t('valid_laps') }}">{{ r.laps_valid }}</td>
+        <td class="col-count" data-label="{{ t('sessions_count') }}">{{ r.sessions_count }}</td>
         <td>{{ conditions_label(r) or t('none') }}</td>
         <td><div class="clip" title="{{ r.server_name }}">{{ r.server_name }}</div></td>
         <td><div class="clip track" title="{{ track_label(r) }}">{{ track_label(r) }}</div></td>

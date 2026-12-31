@@ -1,3 +1,17 @@
+const menuToggle = document.querySelector('.menu-toggle');
+if (menuToggle) {
+  menuToggle.hidden = false;
+  const setOpen = open => menuToggle.setAttribute('aria-expanded', String(open));
+  menuToggle.addEventListener('click', () => setOpen(menuToggle.getAttribute('aria-expanded') !== 'true'));
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && menuToggle.getAttribute('aria-expanded') === 'true') {
+      setOpen(false);
+      menuToggle.focus();
+    }
+  });
+  window.addEventListener('pageshow', () => setOpen(false));
+}
+
 document.addEventListener('click', async (e) => {
   const shareButton = e.target.closest('[data-share-page]');
   if (shareButton) {

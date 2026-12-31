@@ -7,3 +7,4 @@ if ($LASTEXITCODE -ne 0) { throw 'Engine build failed' }
 # Keep the complete engine distribution alongside the desktop executable.
 Copy-Item -LiteralPath 'dist_service_engine\WOACC Tracker Engine' -Destination 'dist_service\WOACC Tracker' -Recurse -Force
 Copy-Item -LiteralPath 'WINDOWS_SERVICE.md' -Destination 'dist_service\WOACC Tracker\WINDOWS_SERVICE.md' -Force
+Copy-Item -LiteralPath 'UPDATE_WOACC.cmd' -Destination 'dist_service\WOACC Tracker\UPDATE_WOACC.cmd' -Force

@@ -44,7 +44,8 @@ def main():
         shutil.copy2(thumbnail, STAGING / "WOACC_EVO_ACC_Tracker.png")
     for source, destination in ((ROOT / "LICENSE", "LICENSE"),
         (ROOT / "VERSION", "VERSION"),
-        (ROOT / "docs" / "UPDATE_WOACC.cmd", "UPDATE_WOACC.cmd"),
+        (ROOT / "UPDATE_WOACC.cmd", "UPDATE_WOACC.cmd"),
+        (ROOT / "WINDOWS_SERVICE.md", "WINDOWS_SERVICE.md"),
         (ROOT / "docs" / "START_HERE_IT_EN_FR_ES.txt", "START_HERE_IT_EN_FR_ES.txt"),
         (ROOT / "docs" / f"RELEASE_NOTES_{VERSION}.md", "RELEASE_NOTES.md")):
         shutil.copy2(source, STAGING / destination)

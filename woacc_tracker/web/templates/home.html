@@ -11,7 +11,7 @@
 </ul>
 <section class="panel">
   <div class="section-head"><h2>{{ t('available_servers') }}</h2><a href="{{ url_for('servers') }}">{{ t('view_all') }}</a></div>
-  <div class="server-grid">
+  <div class="server-grid home-servers">
     {% for s in servers %}
     <a class="server-card" href="{% if s.id is not none %}{{ url_for('server_detail', server_id=s.id) }}{% elif s.live_leaderboard_enabled %}{{ url_for('live_leaderboard', source_index=s.source_index) }}{% else %}{{ url_for('servers') }}{% endif %}">
       <h3>{{ s.server_name }}{% if s.is_online %} <span class="badge live">{{ t('online', 'Online') }}</span>{% endif %}</h3><p class="track">{{ track_label(s) }}</p>
@@ -22,8 +22,8 @@
 </section>
 <section class="panel">
   <div class="section-head"><h2>{{ t('latest_sessions') }}</h2><a href="{{ url_for('sessions_page') }}">{{ t('view_all') }}</a></div>
-  <table><thead><tr><th>{{ t('date') }}</th><th>{{ t('server') }}</th><th>{{ t('track') }}</th><th>{{ t('type') }}</th><th>{{ t('conditions') }}</th><th>{{ t('drivers') }}</th><th>{{ t('best_lap') }}</th></tr></thead><tbody>
-  {% for s in sessions %}<tr class="clickable" data-href="{{ url_for('session_detail', session_id=s.id) }}"><td>{{ s.session_datetime }}</td><td>{{ s.server_name }}</td><td>{{ track_label(s) }}</td><td><span class="badge">{{ s.session_type }}</span></td><td>{{ conditions_label(s) or t('none') }}</td><td>{{ s.drivers_count }}</td><td>{{ s.best_lap_ms|lap_time }}</td></tr>{% else %}<tr><td colspan="7" class="empty">{{ t('no_sessions') }}</td></tr>{% endfor %}
+  <table class="mobile-list"><thead><tr><th>{{ t('date') }}</th><th>{{ t('server') }}</th><th>{{ t('track') }}</th><th>{{ t('type') }}</th><th>{{ t('conditions') }}</th><th>{{ t('drivers') }}</th><th>{{ t('best_lap') }}</th></tr></thead><tbody>
+  {% for s in sessions %}<tr class="clickable" data-href="{{ url_for('session_detail', session_id=s.id) }}"><td class="list-date">{{ s.session_datetime }}</td><td class="list-name">{{ s.server_name }}</td><td class="list-track">{{ track_label(s) }}</td><td class="list-type"><span class="badge">{{ s.session_type }}</span></td><td class="list-conditions">{{ conditions_label(s) or t('none') }}</td><td data-label="{{ t('drivers') }}">{{ s.drivers_count }}</td><td class="list-best" data-label="{{ t('best_lap') }}">{{ s.best_lap_ms|lap_time }}</td></tr>{% else %}<tr><td colspan="7" class="empty">{{ t('no_sessions') }}</td></tr>{% endfor %}
   </tbody></table>
 </section>
 {% endblock %}

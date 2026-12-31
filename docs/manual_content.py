@@ -174,10 +174,10 @@ Le condizioni disponibili includono temperature, grip e bagnato; i campi mancant
 """),
 ("Aggiornamenti, backup e risoluzione problemi", """
 ## Aggiornare senza perdere dati
-1. Chiudere il vecchio Tracker. Se installato come servizio, rimuoverlo dalla vecchia app prima di cambiare cartella.
+1. Chiudere il Tracker senza rimuovere il servizio. Confermare la richiesta amministratore per aggiornarlo e riavviarlo.
 2. Estrarre lo ZIP in una nuova cartella. Prima di aprire la nuova app, eseguire UPDATE_WOACC.cmd con lo stesso utente Windows.
 3. Il profilo condiviso resta dov'è. SQLite e configurazione sono salvati in upgrade_backups. Per un vecchio profilo locale, indicare la cartella con config.json. La migrazione non sovrascrive dati esistenti.
-4. Aprire la nuova app, verificare storico e impostazioni. Se necessario, reinstallare il servizio. Conservare vecchia installazione e backup finché sito e import funzionano.
+4. Verificare storico, impostazioni e sito prima di eliminare la vecchia cartella. Conservare il backup.
 ::Nessuna sessione|Verificare modalità ACC/EVO, cartella giusta, sorgente attiva e presenza di un JSON completo. Il dedicated può creare il risultato solo a fine sessione.
 ::Nessun live|Verificare log del medesimo server, file aggiornato, live abilitato e limiti documentati. Non eliminare un log mentre il dedicated lo scrive.
 ::Porta occupata|Fermare un'altra istanza o cambiare porta e aggiornare proxy/firewall. Non avviare app e servizio come due motori indipendenti.
@@ -361,10 +361,10 @@ Available conditions include temperatures, grip and wetness; missing fields rema
 """),
 ("Updates, backups and troubleshooting", """
 ## Update without losing data
-1. Close the old Tracker. If installed as a Windows service, remove it from the old app before changing folders.
+1. Close Tracker without removing the service. Approve the administrator prompt to update and restart it.
 2. Extract the ZIP to a new folder. Before opening the new app, run UPDATE_WOACC.cmd as the same Windows user.
 3. The shared profile stays in place. SQLite and settings are backed up in upgrade_backups. For a legacy local profile, enter the folder containing config.json. Migration never overwrites existing data.
-4. Open the new app and verify history and settings. Reinstall the service if needed. Keep the old installation and backup until the website and imports work.
+4. Verify history, settings and website before deleting the old folder. Keep the backup.
 ::No sessions|Check simulator mode, correct folder, enabled source and complete JSON. Dedicated servers may create results only when sessions end.
 ::No live data|Check matching/current log, live enabled and documented limits. Never delete a log while the dedicated server is writing it.
 ::Port occupied|Stop the other instance or change port and adjust proxy/firewall. Do not run app/service as independent engines.

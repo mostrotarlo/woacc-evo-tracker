@@ -474,6 +474,7 @@
   "discord_footer_license": "WOACC Tracker • Licences",
   "discord_top3": "Top 3",
   "open_session": "Ouvrir la session",
+  "general_leaderboard": "Classement général",
   "unknown_track": "Circuit inconnu",
   "lap_reason_invalid_or_outlap": "Invalide / outlap / limites de piste",
   "lap_reason_pit_return": "Retour aux stands",

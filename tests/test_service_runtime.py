@@ -14,6 +14,21 @@ from woacc_tracker.desktop import TrackerDesktop
 
 
 class ServiceRuntimeTest(unittest.TestCase):
+    def test_engine_location_for_source_and_packaged_desktop(self):
+        from woacc_tracker import windows_service
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve() / "Tracker project"
+            module = root / "woacc_tracker" / "windows_service.py"
+            packaged = root / "release" / "WOACC Tracker.exe"
+            for frozen, folder in [(False, root / "dist_service" / "WOACC Tracker"),
+                                   (True, packaged.parent)]:
+                engine = folder / "WOACC Tracker Engine" / "WOACC Tracker Engine.exe"
+                engine.parent.mkdir(parents=True)
+                engine.touch()
+                with self.subTest(frozen=frozen), patch.object(sys, "frozen", frozen, create=True), \
+                        patch.object(sys, "executable", str(packaged)), patch.object(windows_service, "__file__", str(module)):
+                    self.assertEqual(windows_service.engine_path(), engine)
+
     def test_saving_live_setting_marks_running_service_for_restart(self):
         desktop = object.__new__(TrackerDesktop)
         desktop.cfg = {"sources": [{"live_leaderboard_enabled": False}]}

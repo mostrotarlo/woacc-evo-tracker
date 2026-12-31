@@ -1,8 +1,8 @@
 V16 = {
     "it": ("Prequalifiche e licenze", """
 ## Aggiornamento dalla versione precedente
-Arrestare e rimuovere il vecchio servizio, se installato, e chiudere il Tracker. Estrarre lo ZIP in una nuova cartella permanente. Eseguire UPDATE_WOACC.cmd e confermare con Y. Con il profilo condiviso viene creato un backup, senza riscrivere il profilo. Se richiesto indicare la vecchia cartella dati. In caso di errore non procedere.
-Avviare il nuovo Tracker, verificare cartelle e storico, quindi reinstallare il servizio dalla nuova cartella. Non avviare le due versioni insieme.
+Chiudere il Tracker senza rimuovere il servizio. Confermare la richiesta amministratore per aggiornarlo e riavviarlo. Estrarre lo ZIP in una nuova cartella permanente. Eseguire UPDATE_WOACC.cmd e confermare con Y. Con il profilo condiviso viene creato un backup, senza riscrivere il profilo. Se richiesto indicare la vecchia cartella dati. In caso di errore non procedere.
+Verificare storico, impostazioni e sito prima di eliminare la vecchia cartella. Conservare il backup.
 ## Licenze
 Aprire Compilazione assistita, selezionare un server monitorato per simulatore e impostare da una a tre soglie con nome e tempo. Scegliere prima la pista se servono soglie specifiche. Salvare. Le licenze restano valide cambiando pista. Per una modifica manuale usare nome, Steam ID, livello e motivo. La spunta web per simulatore consente di nascondere la scheda senza cancellare i dati.
 ## Prequalifiche
@@ -12,8 +12,8 @@ Impostare ora locale e webhook per il riepilogo Discord facoltativo. Controllare
 """),
     "en": ("Prequalifying and licenses", """
 ## Upgrading
-Stop and remove the previous Windows service if installed, then close Tracker. Extract the ZIP to a new permanent folder. Run UPDATE_WOACC.cmd and confirm with Y. The shared profile is backed up without rewriting it. If prompted, select the old data folder. Stop if an error occurs.
-Start the new Tracker, check folders and history and reinstall the service from the new folder. Never run both versions at once.
+Close Tracker without removing the service. Approve the administrator prompt to update and restart it. Extract the ZIP to a new permanent folder. Run UPDATE_WOACC.cmd and confirm with Y. The shared profile is backed up without rewriting it. If prompted, select the old data folder. Stop if an error occurs.
+Verify history, settings and website before deleting the old folder. Keep the backup.
 ## Licenses
 Open Guided setup, select one monitored server per simulator and define one to three named lap time thresholds. Select the track first for specific thresholds. Save. Licenses remain valid across tracks. For manual edits enter the name, Steam ID, level and reason. Each simulator has a web visibility switch that hides the tab without deleting data.
 ## Prequalifying
@@ -23,8 +23,8 @@ Set the local time and webhook for optional Discord updates. Preview, check Acti
 """),
     "fr": ("Préqualifications et licences", """
 ## Mise à jour
-Arrêtez et supprimez l’ancien service Windows si installé, puis fermez le Tracker. Extrayez le ZIP dans un nouveau dossier permanent. Lancez UPDATE_WOACC.cmd et confirmez avec Y. Le profil partagé est sauvegardé sans être réécrit. Si demandé, indiquez l’ancien dossier de données. Arrêtez en cas d’erreur.
-Lancez le nouveau Tracker, vérifiez les dossiers et l’historique puis réinstallez le service depuis le nouveau dossier. Ne lancez pas les deux versions ensemble.
+Fermez le Tracker sans supprimer le service. Acceptez la demande administrateur pour le mettre à jour et le redémarrer. Extrayez le ZIP dans un nouveau dossier permanent. Lancez UPDATE_WOACC.cmd et confirmez avec Y. Le profil partagé est sauvegardé sans être réécrit. Si demandé, indiquez l’ancien dossier de données. Arrêtez en cas d’erreur.
+Vérifiez historique, réglages et site avant de supprimer l’ancien dossier. Conservez la sauvegarde.
 ## Licences
 Dans l’assistant, choisissez un serveur surveillé par simulateur puis un à trois seuils avec nom et temps. Pour des seuils spécifiques, sélectionnez d’abord le circuit. Enregistrez. Les licences restent valides sur les autres circuits. Pour modifier une licence, indiquez nom, Steam ID, niveau et motif. Masquez l’onglet web par simulateur sans effacer les données.
 ## Préqualifications
@@ -34,8 +34,8 @@ Réglez heure locale et webhook pour Discord si nécessaire. Vérifiez l’aper�
 """),
     "es": ("Preclasificación y licencias", """
 ## Actualización
-Detén y elimina el servicio anterior si está instalado y cierra el Tracker. Extrae el ZIP en una carpeta permanente nueva. Ejecuta UPDATE_WOACC.cmd y confirma con Y. Se crea una copia del perfil compartido sin sobrescribirlo. Si se solicita, indica la carpeta de datos anterior. No continúes si hay errores.
-Inicia el nuevo Tracker, revisa carpetas e historial y reinstala el servicio desde la nueva carpeta. No ejecutes ambas versiones a la vez.
+Cierra el Tracker sin eliminar el servicio. Acepta el permiso de administrador para actualizarlo y reiniciarlo. Extrae el ZIP en una carpeta permanente nueva. Ejecuta UPDATE_WOACC.cmd y confirma con Y. Se crea una copia del perfil compartido sin sobrescribirlo. Si se solicita, indica la carpeta de datos anterior. No continúes si hay errores.
+Comprueba historial, ajustes y sitio antes de eliminar la carpeta anterior. Conserva la copia de seguridad.
 ## Licencias
 En el asistente elige un servidor supervisado por simulador y define de uno a tres umbrales con nombre y tiempo. Para umbrales específicos selecciona primero el circuito. Guarda. Las licencias siguen vigentes al cambiar de pista. Para editarlas indica nombre, Steam ID, nivel y motivo. Puedes ocultar la pestaña web por simulador sin borrar los datos.
 ## Preclasificación

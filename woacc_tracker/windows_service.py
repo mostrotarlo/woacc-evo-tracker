@@ -39,10 +39,13 @@ def service_config_path():
 
 
 def engine_path():
-    directory = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[2] / "dist_service" / "WOACC Tracker"
+    if getattr(sys, "frozen", False):
+        directory = Path(sys.executable).parent
+    else:
+        directory = Path(__file__).resolve().parents[1] / "dist_service" / "WOACC Tracker"
     path = directory / "WOACC Tracker Engine" / "WOACC Tracker Engine.exe"
     if not path.is_file():
-        raise FileNotFoundError("WOACC Tracker Engine.exe missing. Install the complete service distribution.")
+        raise FileNotFoundError(f"WOACC Tracker Engine.exe missing: {path}\nInstall the complete service distribution.")
     return path
 
 
@@ -57,7 +60,9 @@ def run_service_action(action, config_path):
                     ("lpIDList", ctypes.c_void_p), ("lpClass", wt.LPCWSTR), ("hkeyClass", wt.HKEY),
                     ("dwHotKey", wt.DWORD), ("hIcon", wt.HANDLE), ("hProcess", wt.HANDLE)]
 
-    executable = engine_path()
+    executable = Path(sys.executable).resolve() if action == "upgrade" else engine_path()
+    if action == "upgrade" and executable.name != "WOACC Tracker Engine.exe":
+        raise RuntimeError("Run UPDATE_WOACC.cmd from the new Windows distribution")
     info = ShellExecuteInfo()
     info.cbSize, info.fMask = ctypes.sizeof(info), 0x40
     info.lpVerb, info.lpFile = "runas", str(executable)

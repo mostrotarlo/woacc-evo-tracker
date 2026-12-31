@@ -290,7 +290,8 @@ def create_app(db: Database, cfg: Dict[str, Any]) -> Flask:
         @wraps(fn)
         def wrapper(*args, **kwargs):
             if cfg.get("password_enabled") and not session.get("logged_in"):
-                return redirect(url_for("login", next=request.path))
+                target = request.full_path if request.query_string else request.path
+                return redirect(url_for("login", next=request.script_root + target))
             return fn(*args, **kwargs)
         return wrapper
 
@@ -422,8 +423,10 @@ def create_app(db: Database, cfg: Dict[str, Any]) -> Flask:
     @login_required
     def server_detail(server_id: int):
         server = db.one("SELECT * FROM servers WHERE id=?", (server_id,))
-        if not server or server["sim"] != active_sim():
+        if not server or (cfg.get("tracker_mode") or "evo") not in {"both", server["sim"]}:
             return "Server non trovato", 404
+        if server["sim"] != active_sim():
+            remember_sim(server["sim"])
         if request.args.get("tab") != "leaderboard":
             sessions = db.query(
                 "SELECT * FROM sessions WHERE server_id=? ORDER BY session_datetime DESC", (server_id,)
@@ -608,6 +611,13 @@ def create_app(db: Database, cfg: Dict[str, Any]) -> Flask:
     @app.route("/session/<int:session_id>")
     @login_required
     def session_detail(session_id: int):
+        # A reimport can assign the old numeric ID to a different result.
+        ref = request.args.get("ref")
+        if ref is not None:
+            match = db.one("SELECT id FROM sessions WHERE file_hash=?", (ref,))
+            if not ref or not match:
+                return "Sessione non trovata", 404
+            session_id = match["id"]
         sess = db.one(
             """SELECT sess.*, srv.server_name, srv.track_name, srv.track_layout
                FROM sessions sess JOIN servers srv ON srv.id=sess.server_id WHERE sess.id=?""",
@@ -618,6 +628,8 @@ def create_app(db: Database, cfg: Dict[str, Any]) -> Flask:
             return "Sessione non trovata", 404
         if mode == "both" and active_sim() != sess["sim"]:
             remember_sim(sess["sim"])
+        if request.args.get("tab") == "leaderboard":
+            return redirect(url_for("server_detail", server_id=sess["server_id"], tab="leaderboard"))
         entries = db.query(
             """SELECT se.*, d.display_name, d.steam_id, d.nation, COALESCE(se.driver_category, d.driver_category, '') AS driver_category
                FROM session_entries se JOIN drivers d ON d.id=se.driver_id
