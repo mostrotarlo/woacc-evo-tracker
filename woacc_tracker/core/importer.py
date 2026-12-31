@@ -706,7 +706,16 @@ class Importer:
         if already:
             return
 
-        stype = parsed.get("session_type") or "Session"
+        saved = self.db.one(
+            """SELECT s.session_type, s.session_datetime, s.file_hash, srv.server_name,
+                      srv.track_name, srv.track_layout
+               FROM sessions s JOIN servers srv ON srv.id=s.server_id WHERE s.id=?""",
+            (session_id,),
+        )
+        if not saved or saved["file_hash"] != parsed["file_hash"]:
+            self.log(f"Discord: sessione {session_id} non corrispondente al JSON, invio annullato")
+            return
+        stype = saved["session_type"] or "Session"
         detailed = (src["session_notify_mode"] or "simple") == "detailed"
         top_rows = []
         if detailed and stype.lower() in {"qualify", "qualifying", "q", "race", "r"}:
@@ -724,13 +733,14 @@ class Importer:
             webhook,
             session_id,
             stype,
-            parsed.get("server_name") or src["name"],
-            parsed.get("track_name") or "",
-            parsed.get("session_datetime") or "",
-            parsed.get("track_layout") or "",
+            saved["server_name"] or src["name"],
+            saved["track_name"] or "",
+            saved["session_datetime"] or "",
+            saved["track_layout"] or "",
             top_rows,
             detailed,
             self._notification_language(),
+            file_hash=saved["file_hash"],
         )
         now = datetime.now().isoformat(timespec="seconds")
         self.db.execute(
@@ -980,7 +990,9 @@ class Importer:
         steam_id = entry.get("steam_id")
         display_name = entry.get("display_name") or "Unknown driver"
         normalized = normalize_text(display_name)
-        nation = entry.get("nation") or ""
+        nation = str(entry.get("nation") or "").strip()
+        if nation == "0":
+            nation = ""
         guid = entry.get("driver_key") or ""
         driver_category = entry.get("driver_category") or ""
 
@@ -988,7 +1000,7 @@ class Importer:
             row = self.db.one("SELECT id FROM drivers WHERE steam_id=?", (steam_id,))
             if row:
                 self.db.execute(
-                    "UPDATE drivers SET display_name=?, normalized_name=?, nation=?, driver_category=?, guid_key=?, last_seen_at=? WHERE id=?",
+                    "UPDATE drivers SET display_name=?, normalized_name=?, nation=COALESCE(NULLIF(?, ''), nation), driver_category=?, guid_key=?, last_seen_at=? WHERE id=?",
                     (display_name, normalized, nation, driver_category, guid, seen_at, row["id"]),
                 )
                 return int(row["id"])
@@ -1006,7 +1018,7 @@ class Importer:
 
         if row:
             self.db.execute(
-                "UPDATE drivers SET display_name=?, nation=?, driver_category=?, guid_key=?, last_seen_at=? WHERE id=?",
+                "UPDATE drivers SET display_name=?, nation=COALESCE(NULLIF(?, ''), nation), driver_category=?, guid_key=?, last_seen_at=? WHERE id=?",
                 (display_name, nation, driver_category, guid, seen_at, row["id"]),
             )
             return int(row["id"])
