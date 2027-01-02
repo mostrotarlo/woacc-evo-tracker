@@ -310,7 +310,7 @@ class TrackerDesktop:
         ttk.Label(status,textvariable=self.source_events,wraplength=680).pack(side="left")
         from .source_table import SourceTable
         self.sources_tree = SourceTable(self.tab_sources,self._t)
-        self.sources_tree.bind("<<TreeviewSelect>>",self._show_source_events)
+        self.sources_tree.bind("<<TreeviewSelect>>",self._show_source_events,add="+")
 
     def _show_source_events(self, event=None):
         selection = self.sources_tree.selection()
@@ -579,6 +579,7 @@ class TrackerDesktop:
 
             names = paths.get((src.get("sim") or "evo",Path(src.get("path","")).resolve()),[]) if paths else []
             self.sources_tree.add(idx,src,names,is_live_leaderboard_enabled(src))
+        self.sources_tree.refresh_view()
 
     def save_settings(self):
         self.cfg["tracker_mode"] = self.mode_var.get() if self.mode_var.get() in {"evo", "acc", "both"} else "evo"

@@ -1,6 +1,10 @@
-# WOACC EVO & ACC Tracker 16.0.2
+# WOACC EVO & ACC Tracker 16.0.3
 
-[Windows download](https://github.com/mostrotarlo/woacc-evo-tracker/releases/tag/v16.0.2) | [Manual](https://github.com/mostrotarlo/woacc-evo-tracker/releases/download/v16.0.2/WOACC_Tracker_16.0.2_Manual_IT_EN_FR_ES.pdf) | [Live demo](https://woacc.zapto.org/tracker/)
+[Windows download](https://github.com/mostrotarlo/woacc-evo-tracker/releases/tag/v16.0.3) | [Manual](https://github.com/mostrotarlo/woacc-evo-tracker/releases/download/v16.0.3/WOACC_Tracker_16.0.3_Manual_IT_EN_FR_ES.pdf) | [Live demo](https://woacc.zapto.org/tracker/)
+
+## v16.0.3
+
+EVO server detection, monitored folder search and sorting, Discord configuration indicators and home page alignment. [Release notes and upgrade instructions](docs/RELEASE_NOTES_16.0.3.md).
 
 ## v16.0.2
 
@@ -80,7 +84,7 @@ Each index item includes `sim` (`evo` or `acc`). The existing `X-WOACC-API-Key` 
 - The existing Bridge API defaults to EVO sessions for current external consumers; the existing configuration, key and database are reused on upgrade.
 - Repeated scans skip result files whose size and modification time have not changed, avoiding repeated hashing of large ACC archives.
 
-For a safe upgrade, stop the old Tracker (including its Windows service), extract the new ZIP separately, and run `UPDATE_WOACC.cmd` before starting the new Tracker. It backs up the shared profile or imports a selected legacy profile without overwriting existing data. The multilingual PDF describes custom paths and how to switch a Windows service to the new executable.
+Close the old Tracker window, leave the Windows service installed, extract the full ZIP separately and run `UPDATE_WOACC.cmd` as the same Windows user. It backs up the shared profile or imports a legacy profile. An existing service is moved to the new executable and restarted automatically.
 
 ---
 

@@ -66,6 +66,15 @@ def server_process_status(source):
                 continue
             if not process.is_running() or process.status() == psutil.STATUS_ZOMBIE:
                 continue
+            # EVO instances can reuse the same ports when started alternately.
+            # ACC may instead share a binary across multiple configuration folders.
+            if not acc:
+                executable = process.exe()
+                if not executable:
+                    result["process_status_known"] = False
+                    continue
+                if Path(executable).resolve().parent != server_dir.resolve():
+                    continue
             result.update(is_online=True, process_status_known=True,
                           process_id=pid, process_started_at=process.create_time())
             return result

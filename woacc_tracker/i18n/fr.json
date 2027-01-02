@@ -64,6 +64,7 @@
   "setup_all": "Toutes",
   "setup_reset": "Réinitialiser",
   "setup_discord_webhook_optional": "Webhook Discord (facultatif)",
+  "setup_incomplete": "Incomplet",
   "setup_inactive": "Inactif",
   "setup_last_posted": "Dernier envoi : ",
   "setup_category_name_steam_id": "Catégorie / nom / Steam ID",
